@@ -1,0 +1,18 @@
+# .gitignore for KanoAyu WGMT
+UnityProject/Library/
+UnityProject/Temp/
+UnityProject/Obj/
+UnityProject/Logs/
+UnityProject/UserSettings/
+UnityProject/Builds/
+UnityProject/MemoryCaptures/
+UnityProject/*.csproj
+UnityProject/*.sln
+UnityProject/*.unityproj
+UnityProject/*.user
+Distribution/*.dmg
+Distribution/*.zip
+.DS_Store
+*.log
+__pycache__/
+*.pyc

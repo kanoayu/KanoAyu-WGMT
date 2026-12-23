@@ -1,0 +1,21 @@
+THIRD-PARTY NOTICES — KanoAyu WGMT
+
+1. Noto Sans JP (Bold / Variable Weight)
+   - License: SIL Open Font License 1.1 (OFL-1.1)
+   - Full license text: UnityProject/Assets/Resources/Fonts/NotoSansJP-OFL.txt
+   - Source: https://github.com/google/fonts/tree/main/ofl/notosansjp
+
+2. Chakra Petch (BoldItalic)
+   - License: SIL Open Font License 1.1 (OFL-1.1)
+   - Full license text: UnityProject/Assets/Resources/Fonts/ChakraPetch-OFL.txt
+   - Source: https://github.com/google/fonts/tree/main/ofl/chakrapetch
+
+3. Engine / UI / 3D Assets / Anime Portraits / Audio
+   - 3D car and Tokyo Shuto Expressway models: Original procedural Blender 5.3 models created for this project (MIT).
+   - PBR textures, engine loops, SFX, and 3 BGM tracks: Original procedurally synthesized assets (MIT).
+   - 2D anime character portraits (13 characters): Original generated artwork created for this project.
+   - All vehicle & manufacturer names are original unlicensed homage names. No copyrighted commercial game binaries or reverse-compiled assets are included.
+
+4. Unity Engine & Packages
+   - Unity 6000.7.1f1, Universal Render Pipeline (17.7.0), Input System (6.7.0), uGUI (2.7.0)
+   - Subject to Unity Companion Package License / Unity Software Terms.

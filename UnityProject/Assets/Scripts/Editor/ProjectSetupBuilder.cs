@@ -129,6 +129,11 @@ namespace KanoAyuWGMT.Editor
             PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.StandaloneOSX, false);
             PlayerSettings.SetGraphicsAPIs(BuildTarget.StandaloneOSX, new[] { GraphicsDeviceType.Metal });
             PlayerSettings.SetArchitecture(UnityEditor.Build.NamedBuildTarget.Standalone, 1); // ARM64 Apple Silicon
+            EditorUserBuildSettings.SetPlatformSettings(
+                BuildPipeline.GetBuildTargetName(BuildTarget.StandaloneOSX),
+                "Architecture",
+                "ARM64"
+            );
         }
 
         private static void ConfigureWinDX12Target()
@@ -250,7 +255,14 @@ namespace KanoAyuWGMT.Editor
             Volume vol = volObj.AddComponent<Volume>();
             vol.isGlobal = true;
             VolumeProfile profile = ScriptableObject.CreateInstance<VolumeProfile>();
-            AssetDatabase.CreateAsset(profile, "Assets/Settings/WGMT_VolumeProfile.asset");
+            const string profilePath = "Assets/Settings/WGMT_VolumeProfile.asset";
+
+            if (AssetDatabase.LoadAssetAtPath<VolumeProfile>(profilePath) != null)
+            {
+                AssetDatabase.DeleteAsset(profilePath);
+            }
+
+            AssetDatabase.CreateAsset(profile, profilePath);
 
             Tonemapping tm = profile.Add<Tonemapping>(true);
             tm.mode.Override(TonemappingMode.ACES);

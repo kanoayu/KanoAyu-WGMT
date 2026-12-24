@@ -218,9 +218,19 @@ namespace KanoAyuWGMT.Editor
                     continue;
                 }
 
+                GameObject wrapper = new GameObject(baseName);
                 GameObject temp = (GameObject)PrefabUtility.InstantiatePrefab(model);
-                PrefabUtility.SaveAsPrefabAsset(temp, prefabPath);
-                UnityEngine.Object.DestroyImmediate(temp);
+                temp.name = "ModelMesh";
+                temp.transform.SetParent(wrapper.transform, false);
+                temp.transform.localPosition = Vector3.zero;
+
+                if (Quaternion.Angle(temp.transform.localRotation, Quaternion.identity) < 1.0f)
+                {
+                    temp.transform.localRotation = Quaternion.Euler(-90f, 0f, 0f);
+                }
+
+                PrefabUtility.SaveAsPrefabAsset(wrapper, prefabPath);
+                UnityEngine.Object.DestroyImmediate(wrapper);
                 count++;
             }
 
@@ -237,7 +247,7 @@ namespace KanoAyuWGMT.Editor
             camObj.tag = "MainCamera";
             Camera cam = camObj.AddComponent<Camera>();
             cam.clearFlags = CameraClearFlags.SolidColor;
-            cam.backgroundColor = new Color(0.020f, 0.032f, 0.068f);
+            cam.backgroundColor = new Color(0.010f, 0.016f, 0.038f);
             camObj.AddComponent<AudioListener>();
             camObj.AddComponent<UniversalAdditionalCameraData>().renderPostProcessing = true;
 
@@ -246,7 +256,7 @@ namespace KanoAyuWGMT.Editor
             Light sun = sunObj.AddComponent<Light>();
             sun.type = LightType.Directional;
             sun.color = new Color(0.62f, 0.74f, 1.0f);
-            sun.intensity = 1.15f;
+            sun.intensity = 0.55f;
             sun.shadows = LightShadows.Soft;
             sunObj.transform.rotation = Quaternion.Euler(42f, -32f, 0f);
 
@@ -266,18 +276,23 @@ namespace KanoAyuWGMT.Editor
 
             Tonemapping tm = profile.Add<Tonemapping>(true);
             tm.mode.Override(TonemappingMode.ACES);
+            AssetDatabase.AddObjectToAsset(tm, profile);
 
             Bloom bloom = profile.Add<Bloom>(true);
             bloom.threshold.Override(0.95f);
             bloom.intensity.Override(0.55f);
             bloom.scatter.Override(0.68f);
+            AssetDatabase.AddObjectToAsset(bloom, profile);
 
             MotionBlur blur = profile.Add<MotionBlur>(true);
             blur.intensity.Override(0.28f);
+            AssetDatabase.AddObjectToAsset(blur, profile);
 
             Vignette vig = profile.Add<Vignette>(true);
             vig.intensity.Override(0.22f);
+            AssetDatabase.AddObjectToAsset(vig, profile);
 
+            EditorUtility.SetDirty(profile);
             vol.sharedProfile = profile;
 
             EditorSceneManager.SaveScene(scene, MainScenePath);

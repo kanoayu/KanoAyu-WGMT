@@ -3,6 +3,7 @@ using UnityEngine.UI;
 
 namespace KanoAyuWGMT.UI
 {
+    [RequireComponent(typeof(CanvasRenderer))]
     public class SlantedCardGraphic : MaskableGraphic
     {
         public float SkewPixels = 22f;
@@ -13,14 +14,20 @@ namespace KanoAyuWGMT.UI
         {
             vh.Clear();
             Rect r = rectTransform.rect;
-            float sk = Mathf.Clamp(SkewPixels, -r.width * 0.25f, r.width * 0.25f);
+            if (r.width < 1f || r.height < 1f)
+            {
+                return;
+            }
+
+            float sk = Mathf.Clamp(SkewPixels, -r.width * 0.18f, r.width * 0.18f);
 
             Vector2 bl = new Vector2(r.xMin, r.yMin);
             Vector2 br = new Vector2(r.xMax - sk, r.yMin);
             Vector2 tr = new Vector2(r.xMax, r.yMax);
             Vector2 tl = new Vector2(r.xMin + sk, r.yMax);
 
-            AddQuad(vh, bl, tl, tr, br, color);
+            // Counter-clockwise winding for Unity UI forward facing
+            AddQuad(vh, bl, br, tr, tl, color);
 
             if (BorderThickness > 0.1f && BorderColor.a > 0.01f)
             {

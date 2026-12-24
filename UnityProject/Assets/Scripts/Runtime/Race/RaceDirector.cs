@@ -66,7 +66,7 @@ namespace KanoAyuWGMT.Race
 
             if (_garageCarObj != null)
             {
-                Destroy(_garageCarObj);
+                SafeDestroy(_garageCarObj);
             }
 
             CarSpecEntry spec = GameDataCatalog.GetCar(carId);
@@ -465,9 +465,9 @@ namespace KanoAyuWGMT.Race
             floor.transform.localPosition = new Vector3(0f, -0.1f, 0f);
             floor.transform.localScale = new Vector3(11f, 0.1f, 11f);
             Shader lit = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
-            Material fm = new Material(lit) { color = new Color(0.03f, 0.045f, 0.08f) };
-            fm.SetFloat("_Smoothness", 0.78f);
-            fm.SetFloat("_Metallic", 0.45f);
+            Material fm = new Material(lit) { color = new Color(0.015f, 0.022f, 0.045f) };
+            fm.SetFloat("_Smoothness", 0.58f);
+            fm.SetFloat("_Metallic", 0.25f);
             floor.GetComponent<Renderer>().sharedMaterial = fm;
             Destroy(floor.GetComponent<Collider>());
 
@@ -495,12 +495,19 @@ namespace KanoAyuWGMT.Race
 
             if (_vehiclesRoot != null)
             {
-                Destroy(_vehiclesRoot);
+                SafeDestroy(_vehiclesRoot);
                 _vehiclesRoot = null;
             }
 
             PlayerVehicle = null;
             RivalVehicle = null;
+        }
+
+        private static void SafeDestroy(UnityEngine.Object obj)
+        {
+            if (obj == null) return;
+            if (Application.isPlaying) Destroy(obj);
+            else DestroyImmediate(obj);
         }
     }
 }

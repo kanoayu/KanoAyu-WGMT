@@ -5,6 +5,7 @@ using KanoAyuWGMT.World;
 
 namespace KanoAyuWGMT.UI
 {
+    [RequireComponent(typeof(CanvasRenderer))]
     public class MinimapGraphic : MaskableGraphic
     {
         private HighwaySpline _spline;

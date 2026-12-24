@@ -44,7 +44,8 @@ namespace KanoAyuWGMT.World
         {
             if (_worldRoot != null)
             {
-                Destroy(_worldRoot);
+                if (Application.isPlaying) Destroy(_worldRoot);
+                else DestroyImmediate(_worldRoot);
                 _worldRoot = null;
             }
         }
@@ -109,9 +110,9 @@ namespace KanoAyuWGMT.World
             if (_bayWaterMat == null)
             {
                 _bayWaterMat = new Material(urpLit);
-                _bayWaterMat.color = new Color(0.015f, 0.032f, 0.062f);
-                _bayWaterMat.SetFloat("_Metallic", 0.72f);
-                _bayWaterMat.SetFloat("_Smoothness", 0.88f);
+                _bayWaterMat.color = new Color(0.008f, 0.014f, 0.032f);
+                _bayWaterMat.SetFloat("_Metallic", 0.25f);
+                _bayWaterMat.SetFloat("_Smoothness", 0.45f);
             }
 
             if (_skylineMat == null)
@@ -143,15 +144,14 @@ namespace KanoAyuWGMT.World
             sea.transform.position = new Vector3(500f, -0.5f, courseId == CourseId.WanganBayshore ? 1050f : 220f);
             sea.transform.localScale = new Vector3(520f, 1f, 520f);
             sea.GetComponent<Renderer>().sharedMaterial = _bayWaterMat;
-            Destroy(sea.GetComponent<Collider>());
+            if (Application.isPlaying) Destroy(sea.GetComponent<Collider>());
+            else DestroyImmediate(sea.GetComponent<Collider>());
 
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.ExponentialSquared;
-            RenderSettings.fogColor = courseId == CourseId.WanganBayshore
-                ? new Color(0.025f, 0.042f, 0.088f)
-                : new Color(0.030f, 0.038f, 0.075f);
-            RenderSettings.fogDensity = courseId == CourseId.WanganBayshore ? 0.0014f : 0.0019f;
-            RenderSettings.ambientLight = new Color(0.22f, 0.28f, 0.42f);
+            RenderSettings.fogColor = new Color(0.010f, 0.016f, 0.038f);
+            RenderSettings.fogDensity = courseId == CourseId.WanganBayshore ? 0.0012f : 0.0016f;
+            RenderSettings.ambientLight = new Color(0.16f, 0.20f, 0.32f);
         }
 
         private void BuildRoadAndBarrierMeshes()
@@ -316,10 +316,10 @@ namespace KanoAyuWGMT.World
                     Instantiate(lampPrefab, lPos, rot, propsParent);
                 }
 
-                // Concrete viaduct pillar beneath elevated sections
+                // Concrete viaduct pillar beneath elevated sections (top sits cleanly flush beneath asphalt deck)
                 if (pillarPrefab != null && !s.IsTunnel && !s.IsBridge && ((int)(d / 38f) % 2 == 0))
                 {
-                    Vector3 pPos = new Vector3(s.Position.x, s.Position.y - 13.8f, s.Position.z);
+                    Vector3 pPos = new Vector3(s.Position.x, s.Position.y - 15.2f, s.Position.z);
                     Instantiate(pillarPrefab, pPos, rot, propsParent);
                 }
 
@@ -334,7 +334,8 @@ namespace KanoAyuWGMT.World
                         stud.transform.rotation = rot;
                         stud.transform.localScale = new Vector3(0.18f, 0.28f, 0.45f);
                         stud.GetComponent<Renderer>().sharedMaterial = _catEyeMat;
-                        Destroy(stud.GetComponent<Collider>());
+                        if (Application.isPlaying) Destroy(stud.GetComponent<Collider>());
+                        else DestroyImmediate(stud.GetComponent<Collider>());
                     }
                 }
 

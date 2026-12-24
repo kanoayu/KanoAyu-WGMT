@@ -3,6 +3,7 @@ using UnityEngine.UI;
 
 namespace KanoAyuWGMT.UI
 {
+    [RequireComponent(typeof(CanvasRenderer))]
     public class ArcadeTachoGraphic : MaskableGraphic
     {
         public float RpmNormalized = 0.25f;

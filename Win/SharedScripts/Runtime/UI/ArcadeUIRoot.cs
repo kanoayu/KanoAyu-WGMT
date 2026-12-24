@@ -80,7 +80,14 @@ namespace KanoAyuWGMT.UI
             _screen = target;
             if (_activePanel != null)
             {
-                Destroy(_activePanel);
+                if (Application.isPlaying)
+                {
+                    Destroy(_activePanel);
+                }
+                else
+                {
+                    DestroyImmediate(_activePanel);
+                }
                 _activePanel = null;
             }
 
@@ -148,12 +155,11 @@ namespace KanoAyuWGMT.UI
             GameObject root = MakePanel("TitleView");
             CharacterProfileEntry partner = GameDataCatalog.GetCharacter(SaveDataManager.Data.partnerCharId);
 
-            // Right standing cute anime heroine portrait
-            RawImage hero = MakeRawImage(root.transform, LoadCharTex(partner.id), new Vector2(0.56f, 0.04f), new Vector2(0.96f, 0.96f), true);
-            hero.color = Color.white;
+            // Right standing cute anime heroine portrait (framed neatly in right column!)
+            MakeRawImage(root.transform, LoadCharTex(partner.id), new Vector2(0.57f, 0.17f), new Vector2(0.95f, 0.94f), true);
 
             // Heroine speech bubble
-            SlantedCardGraphic bubble = MakeCard(root.transform, new Vector2(0.52f, 0.05f), new Vector2(0.95f, 0.16f), CardDark, CyanAccent);
+            SlantedCardGraphic bubble = MakeCard(root.transform, new Vector2(0.52f, 0.04f), new Vector2(0.96f, 0.16f), CardDark, CyanAccent);
             MakeText(bubble.transform, $"{partner.name}  [{partner.title}]", 18, CyanAccent, TextAnchor.UpperLeft, new Vector2(0.05f, 0.56f), new Vector2(0.95f, 0.92f));
             MakeText(bubble.transform, partner.quoteStart, 20, Color.white, TextAnchor.LowerLeft, new Vector2(0.05f, 0.12f), new Vector2(0.95f, 0.55f));
 
@@ -886,6 +892,7 @@ namespace KanoAyuWGMT.UI
             img.transform.SetParent(parent, false);
             SetAnchors(img.rectTransform, Vector2.zero, Vector2.one);
             img.color = col;
+            img.raycastTarget = false;
         }
 
         private SlantedCardGraphic MakeCard(Transform parent, Vector2 aMin, Vector2 aMax, Color fill, Color border)
@@ -896,6 +903,8 @@ namespace KanoAyuWGMT.UI
             c.color = fill;
             c.BorderColor = border;
             c.SkewPixels = 16f;
+            c.raycastTarget = false;
+            c.SetVerticesDirty();
             return c;
         }
 
@@ -920,17 +929,24 @@ namespace KanoAyuWGMT.UI
 
         private RawImage MakeRawImage(Transform parent, Texture tex, Vector2 aMin, Vector2 aMax, bool keepAspect)
         {
+            // Wrap inside an anchored slot GameObject so AspectRatioFitter never expands outside aMin/aMax!
+            GameObject slot = new GameObject("ArtSlot", typeof(RectTransform));
+            slot.transform.SetParent(parent, false);
+            SetAnchors(slot.GetComponent<RectTransform>(), aMin, aMax);
+
             RawImage ri = new GameObject("Art", typeof(RectTransform), typeof(RawImage)).GetComponent<RawImage>();
-            ri.transform.SetParent(parent, false);
-            SetAnchors(ri.rectTransform, aMin, aMax);
+            ri.transform.SetParent(slot.transform, false);
+            SetAnchors(ri.rectTransform, Vector2.zero, Vector2.one);
             ri.texture = tex;
             ri.raycastTarget = false;
+
             if (keepAspect && tex != null)
             {
                 AspectRatioFitter fit = ri.gameObject.AddComponent<AspectRatioFitter>();
                 fit.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
                 fit.aspectRatio = tex.width / Mathf.Max(1f, tex.height);
             }
+
             return ri;
         }
 

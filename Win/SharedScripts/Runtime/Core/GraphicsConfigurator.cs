@@ -82,17 +82,27 @@ namespace KanoAyuWGMT.Core
         {
             Volume volume = PhysicsCompat.FindFirst<Volume>();
 
-            if (volume == null || volume.profile == null)
+            if (volume == null || volume.sharedProfile == null)
             {
                 return;
             }
 
-            if (volume.profile.TryGet(out Bloom bloom))
+            VolumeProfile activeProfile = volume.sharedProfile;
+
+            foreach (VolumeComponent comp in activeProfile.components)
+            {
+                if (comp == null)
+                {
+                    return;
+                }
+            }
+
+            if (activeProfile.TryGet(out Bloom bloom))
             {
                 bloom.active = bloomState == AssistState.On;
             }
 
-            if (volume.profile.TryGet(out MotionBlur blur))
+            if (activeProfile.TryGet(out MotionBlur blur))
             {
                 blur.active = blurState == AssistState.On;
             }

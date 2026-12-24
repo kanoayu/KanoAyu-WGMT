@@ -3,6 +3,7 @@ using UnityEngine.UI;
 
 namespace KanoAyuWGMT.UI
 {
+    [RequireComponent(typeof(CanvasRenderer))]
     public class BattleBarGraphic : MaskableGraphic
     {
         public float GapMeters = 0f;

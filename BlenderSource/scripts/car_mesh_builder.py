@@ -126,7 +126,7 @@ def _build_materials(bp: Dict[str, Any]) -> Dict[str, bpy.types.Material]:
         "trim": _make_mat("Mat_BlackTrim", (0.04, 0.044, 0.052, 1.0), metallic=0.14, roughness=0.46, coat=0.2),
         "grille": _make_mat("Mat_GrilleMesh", (0.10, 0.11, 0.13, 1.0), metallic=0.65, roughness=0.42, tex_file="Grille_Honeycomb_Albedo.png"),
         "chrome": _make_mat("Mat_Chrome", (0.90, 0.92, 0.95, 1.0), metallic=0.99, roughness=0.06, coat=0.6),
-        "glass": _make_mat("Mat_Glass", (0.025, 0.042, 0.075, 1.0), metallic=0.45, roughness=0.03, coat=1.0, coat_rough=0.015),
+        "glass": _make_mat("Mat_Glass", (0.055, 0.095, 0.17, 1.0), metallic=0.65, roughness=0.06, coat=1.0, coat_rough=0.015),
         "interior": _make_mat("Mat_Interior", (0.05, 0.054, 0.062, 1.0), metallic=0.0, roughness=0.78),
         "lens": _make_mat("Mat_HeadlightLens", (0.86, 0.92, 1.0, 1.0), metallic=0.2, roughness=0.04, coat=1.0, coat_rough=0.01, alpha=0.38),
         "headlight": _make_mat("Mat_HeadlightGlow", (0.96, 0.98, 1.0, 1.0), roughness=0.08, emission=(0.94, 0.97, 1.0, 1.0), emission_strength=14.0),
@@ -453,14 +453,33 @@ def _sample_stations(bp: Dict[str, Any], y_front: float, y_rear: float) -> List[
             door_sc = (0.085 if is_exotic else 0.036) * math.sin(tm * math.pi)
             w -= door_sc
 
+        # v3: real wheel-arch recess -- narrow the flanks at both axles so
+        # wheels sit in a cutout, not under an add-on molding.
+        arch_rec = 0.0
+        if d_fa < 1.0:
+            arch_rec = max(arch_rec, 0.030 * (0.5 + 0.5 * math.cos(d_fa * math.pi)))
+        if d_ra < 1.0:
+            arch_rec = max(arch_rec, 0.034 * (0.5 + 0.5 * math.cos(d_ra * math.pi)))
+        w -= arch_rec
+        arch_bulge = max(0.0, arch_bulge - arch_rec * 0.35)
+
+        # v3: blueprint nose_shape taper (pointed/wedge/blunt) ahead of axle.
+        nose_shape = bp.get("nose_shape", "rounded")
+        if y < f_axle - wr * 0.7 and nose_shape != "rounded":
+            tn = max(0.0, min(1.0, (f_axle - wr * 0.7 - y) / max(0.05, f_axle - wr * 0.7 - y_front)))
+            taper = {"pointed": 0.16, "wedge": 0.11, "blunt": 0.05}.get(nose_shape, 0.0)
+            w *= 1.0 - taper * (1.0 - math.sin(tn * math.pi * 0.5)) ** 0.8
+        if y > r_axle + wr * 0.7 and bp.get("tail_shape", "") == "decklid":
+            w *= 1.0 - 0.04 * ((y - (r_axle + wr * 0.7)) / max(0.05, y_rear - (r_axle + wr * 0.7)))
+
         # Wheel arch cutout height
         arch_cut = 0.0
         if abs(y - f_axle) < wr * 1.12:
             ang = abs(y - f_axle) / (wr * 1.12)
-            arch_cut = max(arch_cut, math.sqrt(max(0.0, 1.0 - ang * ang)) * (wr * 1.56))
+            arch_cut = max(arch_cut, math.sqrt(max(0.0, 1.0 - ang * ang)) * (wr * 1.62))
         if abs(y - r_axle) < wr * 1.12:
             ang = abs(y - r_axle) / (wr * 1.12)
-            arch_cut = max(arch_cut, math.sqrt(max(0.0, 1.0 - ang * ang)) * (wr * 1.56))
+            arch_cut = max(arch_cut, math.sqrt(max(0.0, 1.0 - ang * ang)) * (wr * 1.62))
 
         z_bot = gc
         if y < y_front + 0.16:
@@ -470,11 +489,11 @@ def _sample_stations(bp: Dict[str, Any], y_front: float, y_rear: float) -> List[
 
         if y < cab_f:
             t = (y - y_front) / max(0.05, cab_f - y_front)
-            pw = 0.55 if sil == "micro_beetle" else (0.72 if is_exotic else 0.60)
+            pw = bp.get("hood_rise", 0.55 if sil == "micro_beetle" else (0.72 if is_exotic else 0.60))
             z_belt = nose + (belt - nose) * (t ** pw)
         elif y <= cab_r:
             t = (y - cab_f) / max(0.05, cab_r - cab_f)
-            z_belt = belt + (tail - belt) * (t ** 1.08)
+            z_belt = belt + (tail - belt) * (t ** bp.get("deck_fall", 1.08))
         else:
             t = (y - cab_r) / max(0.05, y_rear - cab_r)
             z_belt = tail - 0.035 * t
@@ -499,7 +518,7 @@ def _sample_stations(bp: Dict[str, Any], y_front: float, y_rear: float) -> List[
             top_w = (w + arch_bulge) * 0.88
         elif y < cab_rf:
             tc = (y - cab_f) / max(0.05, cab_rf - cab_f)
-            tc_s = math.sin(tc * math.pi * 0.5) if sil == "micro_beetle" else tc
+            tc_s = math.sin(tc * math.pi * 0.5) if sil == "micro_beetle" else (tc ** bp.get("screen_exp", 1.0))
             z_top = z_belt + (roof - z_belt) * tc_s
             top_w = (w * 0.89) * (1.0 - tc) + (w * cab_w_ratio) * tc
             in_window = 1.0 if not is_open else 0.6
@@ -572,9 +591,14 @@ def _build_subsurf_body(bp: Dict[str, Any], mats_list: List[bpy.types.Material],
             z_ctop = bp["belt_height"] - 0.25
             z_top = bp["belt_height"] - 0.03
 
-        # Physically inset greenhouse slightly so body beltline forms a real ledge!
+        # v3: glass only on window faces. The roof crown (y in
+        # [cab_rf, cab_rr]) is primary paint via w_roof_paint; glass
+        # (w_glass) is narrower and only spans the panes.
         glass_inset = 0.028 * st["in_window"]
         w_glass = max(0.28, st["w_top"] - glass_inset)
+        w_roof_paint = max(0.30, st["w_top"] - 0.012)
+        in_roof = bp["cabin_roof_front"] - 0.02 <= y <= bp["cabin_roof_rear"] + 0.02 and not is_open
+        crown_w = w_roof_paint if in_roof else w_glass
 
         # Gentle lateral rounding on hood/roof crown
         z_crown_side = z_top + (z_ctop - z_top) * 0.62
@@ -587,9 +611,9 @@ def _build_subsurf_body(bp: Dict[str, Any], mats_list: List[bpy.types.Material],
             Vector((-st["w_shoulder"], y, z_mid * 0.42 + z_belt * 0.58)),
             Vector((-st["w_belt"], y, z_belt)),
             Vector((-w_glass, y, z_top)),
-            Vector((-w_glass * 0.52, y, z_crown_side)),
+            Vector((-crown_w * 0.52, y, z_crown_side)),
             Vector((0.0, y, z_ctop)),
-            Vector((w_glass * 0.52, y, z_crown_side)),
+            Vector((crown_w * 0.52, y, z_crown_side)),
             Vector((w_glass, y, z_top)),
             Vector((st["w_belt"], y, z_belt)),
             Vector((st["w_shoulder"], y, z_mid * 0.42 + z_belt * 0.58)),
@@ -621,21 +645,26 @@ def _build_subsurf_body(bp: Dict[str, Any], mats_list: List[bpy.types.Material],
             elif two_tone in ("panda_lower", "boxer_lower") and is_lower_flank:
                 f.material_index = mat_idx["secondary"]
             elif is_side_win and bp["cabin_front"] + 0.04 <= y_mid <= bp["cabin_rear"] - 0.08 and not is_open:
+                # Side panes: front door glass then rear glass, split at
+                # the B-pillar; trim covers the seam via details below.
                 f.material_index = mat_idx["glass"]
-            elif is_top_glass and bp["cabin_front"] + 0.04 <= y_mid <= bp["cabin_roof_front"] + 0.04:
+            elif is_top_glass and bp["cabin_front"] + 0.04 <= y_mid <= bp["cabin_roof_front"] + 0.02:
+                # Windshield pane only; stops short of the roof crown.
                 f.material_index = mat_idx["glass"]
-            elif is_top_glass and bp["cabin_roof_rear"] - 0.04 <= y_mid <= bp["cabin_rear"] - 0.06:
+            elif is_top_glass and bp["cabin_roof_rear"] - 0.02 <= y_mid <= bp["cabin_rear"] - 0.06:
                 if bp["silhouette"] in ("f40_wedge", "f50_barchetta", "f1_nose_hyper", "laferrari_hyper", "f80_visor_hyper"):
                     f.material_index = mat_idx["trim"]
                 elif is_open:
                     f.material_index = mat_idx["interior"]
                 else:
+                    # Rear glass pane only.
                     f.material_index = mat_idx["glass"]
             elif two_tone in ("black_canopy", "carbon_roof") and is_top_glass and bp["cabin_roof_front"] <= y_mid <= bp["cabin_roof_rear"]:
                 f.material_index = mat_idx["secondary"]
             elif is_open and is_top_glass and bp["cabin_roof_front"] <= y_mid <= bp["cabin_roof_rear"]:
                 f.material_index = mat_idx["interior"]
             else:
+                # Roof crown (cab_rf..cab_rr) falls here: primary paint.
                 f.material_index = mat_idx["primary"]
 
     # Rounded front nose & rear bumper caps (inset extrusion instead of flat N-gon slab!)
@@ -720,24 +749,73 @@ def _build_details_bmesh(
             bot_x = sx * (hw * 0.86)
             mid_x = (top_x + bot_x) * 0.5
             roll_tilt = -sx * math.atan2(abs(bot_x - top_x), p_h)
-            # B-pillar gloss black divider hugging greenhouse slope
-            _add_box(bm, (mid_x, b_y, bp["belt_height"] + p_h * 0.46), (0.036, 0.078, p_h * 0.94), mat_idx["trim"], rot_xyz=(0.0, roll_tilt, 0.0), bevel=0.006)
+            # B-pillar gloss black divider ray-fitted to the flank so
+            # it hugs the greenhouse slope instead of floating off it.
+            bpx = _ray_side(body_shell, sx, b_y, bp["belt_height"] + p_h * 0.46, mid_x)
+            _add_box(bm, (bpx + sx * 0.002, b_y, bp["belt_height"] + p_h * 0.46), (0.028, 0.078, p_h * 0.88), mat_idx["trim"], rot_xyz=(0.0, roll_tilt, 0.0), bevel=0.006)
             # Lower window belt chrome/black weatherstrip molding
             _add_box(bm, (sx * (hw * 0.88), b_y, bp["belt_height"] + 0.015), (0.032, (bp["cabin_rear"] - bp["cabin_front"]) * 0.78, 0.022), mat_idx["trim"], bevel=0.006)
 
-    # Door shutline groove & 3D aero door handles snapped flush to side curve
-    for sx in (-1.0, 1.0):
-        hx = _ray_side(body_shell, sx, 0.18, bp["belt_height"] - 0.11, sx * hw)
-        _add_box(bm, (hx + sx * 0.004, 0.18, bp["belt_height"] - 0.11), (0.022, 0.145, 0.028), mat_idx["trim"], bevel=0.006)
-        _add_box(bm, (hx + sx * 0.008, 0.18, bp["belt_height"] - 0.11), (0.018, 0.120, 0.018), mat_idx["primary"], bevel=0.005)
-        # Subtle side skirt aero blade
-        _add_box(bm, (sx * (hw + 0.012), (f_axle + r_axle) * 0.5, gc + 0.032), (0.065, (r_axle - f_axle) - wr * 2.1, 0.048), mat_idx["trim"], bevel=0.010)
+    # v3: pane trim frames (windshield header, C-pillar, roof rails)
+    # and A/B-pillar trim are placed just outside the glass edges.
+    if not bp.get("open_top"):
+        for sx in (-1.0, 1.0):
+            _add_box(bm, (sx * hw * 0.86, bp["cabin_roof_front"] + 0.02, bp["roof_height"] + 0.006), (0.05, 0.06, 0.022), mat_idx["trim"], bevel=0.005)
+            _add_box(bm, (sx * hw * 0.86, bp["cabin_roof_rear"] - 0.02, bp["roof_height"] + 0.006), (0.05, 0.06, 0.022), mat_idx["trim"], bevel=0.005)
+            # C-pillar trim strip following the rear glass slope.
+            cy = (bp["cabin_roof_rear"] + bp["cabin_rear"]) * 0.5
+            cpx = _ray_side(body_shell, sx, cy, bp["belt_height"] + (bp["roof_height"] - bp["belt_height"]) * 0.55, sx * hw * 0.84)
+            _add_box(bm, (cpx + sx * 0.002, cy, bp["belt_height"] + (bp["roof_height"] - bp["belt_height"]) * 0.55), (0.032, 0.09, (bp["roof_height"] - bp["belt_height"]) * 0.86), mat_idx["trim"], rot_xyz=(0.35, 0.0, 0.0), bevel=0.006)
+            # DMC-12 gullwing: glazed upper-door band rising above beltline.
+            if bp.get("gullwing"):
+                gx = _ray_side(body_shell, sx, bp["cabin_roof_front"] + 0.08, bp["belt_height"] + 0.09, sx * hw)
+                _add_box(bm, (gx + sx * 0.004, bp["cabin_roof_front"] + 0.08, bp["belt_height"] + 0.10), (0.020, 0.20, 0.19), mat_idx["glass"], rot_xyz=(0.12, 0.0, 0.0), bevel=0.008)
+                _add_box(bm, (gx + sx * 0.004, bp["cabin_roof_front"] + 0.30, bp["belt_height"] + 0.10), (0.020, 0.20, 0.19), mat_idx["glass"], rot_xyz=(0.12, 0.0, 0.0), bevel=0.008)
+            # (No top rail: a long bar along the glass edge reads as a
+            # stick through the roof in side views.)
+        # Windshield header trim.
+        _add_box(bm, (0.0, bp["cabin_roof_front"] + 0.015, bp["roof_height"] + 0.008), (bp["width"] * 0.72, 0.055, 0.024), mat_idx["trim"], rot_xyz=(0.18, 0.0, 0.0), bevel=0.005)
 
-    # Dual windshield wipers
+    # v3: door / hood / trunk shutlines from blueprint positions.
+    dsy = bp.get("door_shutline_y")
+    if dsy is not None:
+        for sx in (-1.0, 1.0):
+            # Short dark insets only around the front door opening.
+            for y_sh in (dsy, dsy + 0.85):
+                hx = _ray_side(body_shell, sx, y_sh, (bp["belt_height"] + gc) * 0.5, sx * hw)
+                _add_box(bm, (hx + sx * 0.003, y_sh, (bp["belt_height"] + gc) * 0.5), (0.012, 0.012, bp["belt_height"] - gc - 0.06), mat_idx["trim"], bevel=0.002)
+        # Door handle near the rear edge of the front door (one per flank).
+        for sx in (-1.0, 1.0):
+            hy = dsy + 0.78
+            hx = _ray_side(body_shell, sx, hy, bp["belt_height"] - 0.10, sx * hw)
+            _add_box(bm, (hx + sx * 0.004, hy, bp["belt_height"] - 0.10), (0.022, 0.145, 0.028), mat_idx["trim"], bevel=0.006)
+            _add_box(bm, (hx + sx * 0.008, hy, bp["belt_height"] - 0.10), (0.018, 0.120, 0.018), mat_idx["primary"], bevel=0.005)
+    else:
+        for sx in (-1.0, 1.0):
+            hx = _ray_side(body_shell, sx, 0.18, bp["belt_height"] - 0.11, sx * hw)
+            _add_box(bm, (hx + sx * 0.004, 0.18, bp["belt_height"] - 0.11), (0.022, 0.145, 0.028), mat_idx["trim"], bevel=0.006)
+            _add_box(bm, (hx + sx * 0.008, 0.18, bp["belt_height"] - 0.11), (0.018, 0.120, 0.018), mat_idx["primary"], bevel=0.005)
+            _add_box(bm, (sx * (hw + 0.012), (f_axle + r_axle) * 0.5, gc + 0.032), (0.065, (r_axle - f_axle) - wr * 2.1, 0.048), mat_idx["trim"], bevel=0.010)
+
+    hs_y = bp.get("hood_shutline_y")
+    if hs_y is not None:
+        hz, pitch = _ray_top(body_shell, 0.0, hs_y, bp["nose_height"] + 0.15)
+        _add_box(bm, (0.0, hs_y, hz + 0.006), (bp["width"] * 0.80, 0.014, 0.012), mat_idx["trim"], rot_xyz=(pitch, 0.0, 0.0), bevel=0.002)
+        tz, tpitch = _ray_top(body_shell, 0.0, bp["cabin_rear"] + 0.04, bp["tail_height"] + 0.05)
+        _add_box(bm, (0.0, bp["cabin_rear"] + 0.04, tz + 0.006), (bp["width"] * 0.78, 0.014, 0.012), mat_idx["trim"], rot_xyz=(tpitch, 0.0, 0.0), bevel=0.002)
+
+    # v3: windshield wipers conforming to windshield pitch.
     wy_base = bp["cabin_front"] + 0.06
-    wz_base = bp["belt_height"] + 0.025
+    wz, wpitch = _ray_top(body_shell, 0.0, wy_base, bp["belt_height"] + 0.15)
     for ox in (-0.28, 0.18):
-        _add_box(bm, (ox, wy_base, wz_base), (0.42, 0.022, 0.016), mat_idx["trim"], rot_xyz=(0.0, 0.0, 0.14), bevel=0.004)
+        _add_box(bm, (ox, wy_base, wz + 0.012), (0.42, 0.022, 0.016), mat_idx["trim"], rot_xyz=(wpitch, 0.0, 0.14), bevel=0.004)
+
+    # v3: roof antenna: one short upright blade on the roof centerline.
+    if bp.get("has_antenna") and not bp.get("open_top"):
+        ay = bp["cabin_roof_rear"] - 0.12
+        az, _ = _ray_top(body_shell, 0.0, ay, bp["roof_height"] + 0.05)
+        # Vertical, unpitched blade; base sunk into the roof so no gap shows.
+        _add_box(bm, (0.0, ay, az + 0.018), (0.014, 0.075, 0.05), mat_idx["trim"], bevel=0.003)
 
     # Sculpted aerodynamic side mirrors with reflective chrome glass
     my = bp["cabin_front"] + 0.24
@@ -752,7 +830,7 @@ def _build_details_bmesh(
     _add_front_details(bm, bp, body_shell, mat_idx, y_front)
 
     # 4. Rear Fascia: Diffuser Fins, Recessed Multi-Element Taillights, JDM Plate, Rolled Exhaust Tips
-    _add_rear_details(bm, bp, body_shell, mat_idx, y_rear)
+    _add_rear_details(bm, bp, body_shell, mat_idx, y_front, y_rear)
 
     # 5. Hood Scoops, Vents, Louvers, Race Liveries & Airfoil Rear Wing
     _add_aero_and_livery(bm, bp, body_shell, mat_idx, y_front, y_rear)
@@ -789,6 +867,19 @@ def _add_recessed_lamp(
     _add_box(bm, (cx, cy + out_dir * 0.028, cz), (sx + 0.006, 0.010, sz + 0.008), mat_idx["lens"], rot_xyz=rot, bevel=0.004)
 
 
+def _seg_lamp(bm, pos, size, mat_idx, yaw=0.0, is_rear=False, signature="segmented") -> None:
+    """v3 segmented lamp: housing + projector + indicator + DRL strip."""
+    cx, cy, cz = pos
+    sx, sy, sz = size
+    out = 1.0 if is_rear else -1.0
+    glow = "brakelight" if is_rear else "headlight"
+    _add_box(bm, (cx, cy - out * 0.010, cz), (sx + 0.018, sy, sz + 0.016), mat_idx["trim"], rot_xyz=(0.0, 0.0, yaw), bevel=0.008)
+    _add_box(bm, (cx, cy + out * 0.012, cz), (sx * 0.72, sy * 0.62, sz * 0.72), mat_idx["chrome"], rot_xyz=(0.0, 0.0, yaw), bevel=0.006)
+    _add_box(bm, (cx, cy + out * 0.024, cz), (sx * 0.50, 0.016, sz * 0.52), mat_idx[glow], rot_xyz=(0.0, 0.0, yaw), bevel=0.005)
+    _add_box(bm, (cx + sx * 0.34, cy + out * 0.020, cz - sz * 0.22), (sx * 0.18, 0.016, sz * 0.30), mat_idx["turn"], rot_xyz=(0.0, 0.0, yaw), bevel=0.004)
+    _add_box(bm, (cx, cy + out * 0.030, cz + sz * 0.38), (sx * 0.90, 0.010, 0.016), mat_idx["headlight"] if not is_rear else mat_idx["brakelight"], rot_xyz=(0.0, 0.0, yaw), bevel=0.003)
+
+
 def _add_front_details(
     bm: bmesh.types.BMesh,
     bp: Dict[str, Any],
@@ -817,7 +908,110 @@ def _add_front_details(
         _add_box(bm, (0.0, iy - 0.020, gc + 0.17), (hw * 0.78, 0.045, 0.15), mat_idx["chrome"], bevel=0.01)
 
     # Iconic front lamp & grille styles snapped directly onto Subsurf body shell
-    if style == "f80_visor":
+    if style == "hex_hawkeye":
+        for sx in (-1.0, 1.0):
+            lx, lz = sx * hw * 0.58, nh - 0.07
+            ly, yaw = _ray_front(shell, lx, lz, y_front)
+            _add_recessed_lamp(bm, (lx, ly - 0.006, lz), (hw * 0.30, 0.050, 0.085), mat_idx, "headlight", yaw=yaw)
+            _seg_lamp(bm, (lx, ly - 0.012, lz + 0.055), (hw * 0.30, 0.040, 0.028), mat_idx, yaw=yaw)
+        gy, _ = _ray_front(shell, 0.0, nh - 0.13, y_front)
+        _add_box(bm, (0.0, gy - 0.012, nh - 0.13), (hw * 0.62, 0.050, 0.12), mat_idx["grille"], box_uv=True)
+    elif style == "rally_gc8":
+        for sx in (-1.0, 1.0):
+            lx, lz = sx * hw * 0.56, nh - 0.07
+            ly, yaw = _ray_front(shell, lx, lz, y_front)
+            _add_recessed_lamp(bm, (lx, ly - 0.006, lz), (0.185, 0.050, 0.095), mat_idx, "headlight", yaw=yaw)
+            tx = sx * hw * 0.74
+            ty, tyaw = _ray_front(shell, tx, lz, y_front)
+            _add_box(bm, (tx, ty - 0.008, lz), (0.075, 0.042, 0.090), mat_idx["turn"], rot_xyz=(0.0, 0.0, tyaw), bevel=0.008)
+        gy, _ = _ray_front(shell, 0.0, nh - 0.14, y_front)
+        _add_box(bm, (0.0, gy - 0.012, nh - 0.14), (hw * 0.66, 0.050, 0.115), mat_idx["grille"], box_uv=True)
+    elif style == "gtr_r35_mouth":
+        gy, _ = _ray_front(shell, 0.0, nh - 0.12, y_front)
+        _add_box(bm, (0.0, gy - 0.014, nh - 0.12), (bp["width"] * 0.80, 0.06, 0.15), mat_idx["trim"], bevel=0.014)
+        for sx in (-1.0, 1.0):
+            lx, lz = sx * hw * 0.62, nh - 0.06
+            ly, yaw = _ray_front(shell, lx, lz, y_front)
+            _seg_lamp(bm, (lx, ly - 0.006, lz), (hw * 0.30, 0.050, 0.085), mat_idx, yaw=yaw)
+    elif style == "r32_nismo":
+        for sx in (-1.0, 1.0):
+            lx, lz = sx * hw * 0.56, nh - 0.08
+            ly, yaw = _ray_front(shell, lx, lz, y_front)
+            _add_recessed_lamp(bm, (lx, ly - 0.005, lz), (hw * 0.28, 0.050, 0.105), mat_idx, "headlight", yaw=yaw)
+            _add_box(bm, (lx, ly - 0.020, lz + 0.06), (hw * 0.26, 0.012, 0.020), mat_idx["chrome"], rot_xyz=(0.0, 0.0, yaw), bevel=0.003)
+        gy, _ = _ray_front(shell, 0.0, nh - 0.15, y_front)
+        _add_box(bm, (0.0, gy - 0.012, nh - 0.15), (hw * 0.60, 0.050, 0.11), mat_idx["grille"], box_uv=True)
+    elif style == "r33_aero":
+        for sx in (-1.0, 1.0):
+            lx, lz = sx * hw * 0.57, nh - 0.08
+            ly, yaw = _ray_front(shell, lx, lz, y_front)
+            _seg_lamp(bm, (lx, ly - 0.006, lz), (hw * 0.29, 0.050, 0.088), mat_idx, yaw=yaw)
+    elif style == "r34_xenon":
+        for sx in (-1.0, 1.0):
+            lx, lz = sx * hw * 0.58, nh - 0.07
+            ly, yaw = _ray_front(shell, lx, lz, y_front)
+            _add_recessed_lamp(bm, (lx, ly - 0.004, lz), (0.095, 0.048, 0.095), mat_idx, "headlight", round_lamp=True, yaw=yaw)
+            _add_box(bm, (lx, ly - 0.018, lz + 0.06), (hw * 0.28, 0.014, 0.022), mat_idx["headlight"], rot_xyz=(0.0, 0.0, yaw), bevel=0.003)
+        gy, _ = _ray_front(shell, 0.0, nh - 0.15, y_front)
+        _add_box(bm, (0.0, gy - 0.012, nh - 0.15), (hw * 0.58, 0.050, 0.11), mat_idx["grille"], box_uv=True)
+    elif style == "rx8_smile":
+        gy, _ = _ray_front(shell, 0.0, nh - 0.12, y_front)
+        _add_box(bm, (0.0, gy - 0.014, nh - 0.12), (bp["width"] * 0.78, 0.060, 0.12), mat_idx["trim"], bevel=0.014)
+        for sx in (-1.0, 1.0):
+            lx, lz = sx * hw * 0.60, nh - 0.06
+            ly, yaw = _ray_front(shell, lx, lz, y_front)
+            _seg_lamp(bm, (lx, ly - 0.006, lz), (hw * 0.29, 0.050, 0.088), mat_idx, yaw=yaw)
+    elif style == "nd_cateye":
+        for sx in (-1.0, 1.0):
+            lx, lz = sx * hw * 0.58, nh - 0.07
+            ly, yaw = _ray_front(shell, lx, lz, y_front)
+            _add_box(bm, (lx, ly - 0.010, lz), (hw * 0.30, 0.045, 0.075), mat_idx["trim"], rot_xyz=(0.0, 0.0, yaw), bevel=0.010)
+            _add_box(bm, (lx, ly - 0.022, lz), (hw * 0.24, 0.016, 0.045), mat_idx["headlight"], rot_xyz=(0.0, 0.0, yaw), bevel=0.006)
+    elif style == "ae92_fixed":
+        for sx in (-1.0, 1.0):
+            lx, lz = sx * hw * 0.56, nh - 0.08
+            ly, yaw = _ray_front(shell, lx, lz, y_front)
+            _seg_lamp(bm, (lx, ly - 0.006, lz), (hw * 0.28, 0.050, 0.088), mat_idx, yaw=yaw)
+    elif style == "ae111_multi":
+        for sx in (-1.0, 1.0):
+            for k in range(2):
+                lx, lz = sx * (hw * 0.46 + k * 0.105), nh - 0.08
+                ly, yaw = _ray_front(shell, lx, lz, y_front)
+                _add_recessed_lamp(bm, (lx, ly - 0.005, lz), (0.088, 0.048, 0.088), mat_idx, "headlight", round_lamp=True, yaw=yaw)
+    elif style == "gt86_wide":
+        gy, _ = _ray_front(shell, 0.0, nh - 0.12, y_front)
+        _add_box(bm, (0.0, gy - 0.014, nh - 0.12), (bp["width"] * 0.80, 0.06, 0.14), mat_idx["trim"], bevel=0.014)
+        for sx in (-1.0, 1.0):
+            lx, lz = sx * hw * 0.60, nh - 0.06
+            ly, yaw = _ray_front(shell, lx, lz, y_front)
+            _seg_lamp(bm, (lx, ly - 0.006, lz), (hw * 0.28, 0.048, 0.082), mat_idx, yaw=yaw)
+    elif style == "supra_a80":
+        for sx in (-1.0, 1.0):
+            lx, lz = sx * hw * 0.58, nh - 0.08
+            ly, yaw = _ray_front(shell, lx, lz, y_front)
+            _seg_lamp(bm, (lx, ly - 0.006, lz), (hw * 0.30, 0.052, 0.09), mat_idx, yaw=yaw)
+            _add_box(bm, (lx, ly - 0.022, lz + 0.055), (hw * 0.26, 0.012, 0.022), mat_idx["headlight"], rot_xyz=(0.0, 0.0, yaw), bevel=0.003)
+    elif style == "calibra_slit":
+        for sx in (-1.0, 1.0):
+            lx, lz = sx * hw * 0.60, nh - 0.06
+            ly, yaw = _ray_front(shell, lx, lz, y_front)
+            _add_box(bm, (lx, ly - 0.012, lz), (hw * 0.32, 0.045, 0.055), mat_idx["trim"], rot_xyz=(0.0, 0.0, yaw), bevel=0.008)
+            _add_box(bm, (lx, ly - 0.024, lz), (hw * 0.28, 0.012, 0.030), mat_idx["headlight"], rot_xyz=(0.0, 0.0, yaw), bevel=0.003)
+    elif style == "f40_lexan":
+        for sx in (-1.0, 1.0):
+            lx, lz = sx * hw * 0.58, nh - 0.06
+            ly, yaw = _ray_front(shell, lx, lz, y_front)
+            _add_box(bm, (lx, ly - 0.012, lz), (hw * 0.28, 0.05, 0.09), mat_idx["trim"], rot_xyz=(0.0, 0.0, yaw), bevel=0.008)
+            _add_box(bm, (lx, ly - 0.024, lz), (hw * 0.22, 0.014, 0.06), mat_idx["lens"], rot_xyz=(0.0, 0.0, yaw), bevel=0.004)
+            _add_box(bm, (lx, ly - 0.028, lz), (hw * 0.18, 0.014, 0.045), mat_idx["headlight"], rot_xyz=(0.0, 0.0, yaw), bevel=0.004)
+    elif style in ("f50_curved", "enzo_f1nose", "laf_suspended", "sp12_eggcrate"):
+        gy, _ = _ray_front(shell, 0.0, nh - 0.12, y_front)
+        _add_box(bm, (0.0, gy - 0.012, nh - 0.12), (bp["width"] * 0.76, 0.055, 0.12), mat_idx["grille"], bevel=0.014, box_uv=True)
+        for sx in (-1.0, 1.0):
+            lx, lz = sx * hw * 0.60, nh - 0.06
+            ly, yaw = _ray_front(shell, lx, lz, y_front)
+            _seg_lamp(bm, (lx, ly - 0.006, lz), (hw * 0.28, 0.048, 0.082), mat_idx, yaw=yaw)
+    elif style == "f80_visor":
         vy, _ = _ray_front(shell, 0.0, nh - 0.04, y_front)
         _add_box(bm, (0.0, vy + 0.01, nh - 0.04), (bp["width"] * 0.82, 0.09, 0.105), mat_idx["trim"], bevel=0.016)
         for sx in (-1.0, 1.0):
@@ -879,7 +1073,13 @@ def _add_front_details(
         for sx in (-1.0, 1.0):
             px, py_p = sx * hw * 0.56, y_front + 0.18
             pz, _ = _ray_top(shell, px, py_p, nh + 0.04)
-            _add_box(bm, (px, py_p, pz + 0.008), (hw * 0.25, 0.20, 0.025), mat_idx["trim"], bevel=0.006)
+            if bp.get("popup") == "raised":
+                # FD-3S: pop-up lids raised, lamp face visible.
+                _add_box(bm, (px, py_p, pz + 0.05), (hw * 0.25, 0.20, 0.025), mat_idx["trim"], rot_xyz=(-0.55, 0.0, 0.0), bevel=0.006)
+                _add_box(bm, (px, py_p - 0.08, pz + 0.035), (hw * 0.22, 0.045, 0.06), mat_idx["headlight"], bevel=0.006)
+            else:
+                # FC-3S: pop-up lids flat, flush with bonnet.
+                _add_box(bm, (px, py_p, pz + 0.008), (hw * 0.25, 0.20, 0.025), mat_idx["trim"], bevel=0.006)
             lx, lz = sx * hw * 0.56, nh - 0.04
             ly, yaw = _ray_front(shell, lx, lz, y_front)
             _add_recessed_lamp(bm, (lx, ly - 0.004, lz), (hw * 0.22, 0.045, 0.052), mat_idx, "headlight", yaw=yaw)
@@ -907,22 +1107,83 @@ def _add_rear_details(
     bp: Dict[str, Any],
     shell: bpy.types.Object,
     mat_idx: Dict[str, int],
+    y_front: float,
     y_rear: float,
 ) -> None:
+    r_axle = y_front + bp["front_overhang"] + bp["wheelbase"]
+    wr = bp["wheel_radius"]
     hw = bp["width"] * 0.5
     th = bp["tail_height"]
     gc = bp["ground_clearance"]
     style = bp["rear_style"]
 
-    # Sculpted rear diffuser + vertical aero strakes
+    # Sculpted rear diffuser + vertical aero strakes (v3: deeper, stepped)
     if bp["silhouette"] not in ("micro_beetle", "kei_fastback"):
         dy, _ = _ray_rear(shell, 0.0, gc + 0.12, y_rear)
-        _add_box(bm, (0.0, dy - 0.01, gc + 0.10), (bp["width"] * 0.80, 0.14, 0.13), mat_idx["trim"], bevel=0.014)
-        for fx in (-0.42, -0.21, 0.0, 0.21, 0.42):
-            _add_box(bm, (fx * hw, dy + 0.032, gc + 0.08), (0.024, 0.11, 0.10), mat_idx["trim"], bevel=0.005)
+        _add_box(bm, (0.0, dy - 0.06, gc + 0.07), (bp["width"] * 0.82, 0.22, 0.16), mat_idx["trim"], bevel=0.012)
+        _add_box(bm, (0.0, dy + 0.06, gc + 0.045), (bp["width"] * 0.78, 0.18, 0.11), mat_idx["trim"], bevel=0.010)
+        for fx in (-0.44, -0.33, -0.22, -0.11, 0.0, 0.11, 0.22, 0.33, 0.44):
+            _add_box(bm, (fx * hw, dy + 0.08, gc + 0.06), (0.022, 0.13, 0.12), mat_idx["trim"], bevel=0.004)
 
     # Recessed Multi-Element Taillights (outward +Y so bright red cores are clearly visible!)
-    if style in ("quad_round", "quad_round_asym", "f40_mesh_quad", "enzo_proud_quad", "a80_pods"):
+    if style == "sedan_90s":
+        for sx in (-1.0, 1.0):
+            lx, lz = sx * hw * 0.62, th - 0.12
+            ly, yaw = _ray_rear(shell, lx, lz, y_rear)
+            _seg_lamp(bm, (lx, ly + 0.008, lz), (hw * 0.32, 0.045, 0.085), mat_idx, yaw=yaw, is_rear=True)
+    elif style == "sedan_sport":
+        for sx in (-1.0, 1.0):
+            lx, lz = sx * hw * 0.62, th - 0.12
+            ly, yaw = _ray_rear(shell, lx, lz, y_rear)
+            _seg_lamp(bm, (lx, ly + 0.008, lz), (hw * 0.34, 0.045, 0.09), mat_idx, yaw=yaw, is_rear=True)
+            _add_box(bm, (lx, ly + 0.022, lz - 0.055), (hw * 0.24, 0.014, 0.022), mat_idx["brakelight"], rot_xyz=(0.0, 0.0, yaw), bevel=0.003)
+    elif style == "wagon_twin":
+        for sx in (-1.0, 1.0):
+            lx, lz = sx * hw * 0.60, th - 0.12
+            ly, yaw = _ray_rear(shell, lx, lz, y_rear)
+            _seg_lamp(bm, (lx, ly + 0.008, lz), (hw * 0.32, 0.045, 0.085), mat_idx, yaw=yaw, is_rear=True)
+    elif style == "kei_retro":
+        for sx in (-1.0, 1.0):
+            lx, lz = sx * hw * 0.58, th - 0.11
+            ly, yaw = _ray_rear(shell, lx, lz, y_rear)
+            _add_recessed_lamp(bm, (lx, ly + 0.008, lz), (0.12, 0.044, 0.12), mat_idx, "brakelight", round_lamp=True, is_rear=True, yaw=yaw)
+    elif style == "tentou_rear":
+        for sx in (-1.0, 1.0):
+            lx, lz = sx * hw * 0.58, th - 0.10
+            ly, yaw = _ray_rear(shell, lx, lz, y_rear)
+            _add_recessed_lamp(bm, (lx, ly + 0.008, lz), (0.11, 0.042, 0.11), mat_idx, "brakelight", round_lamp=True, is_rear=True, yaw=yaw)
+    elif style == "rx8_twin":
+        for sx in (-1.0, 1.0):
+            lx, lz = sx * hw * 0.62, th - 0.12
+            ly, yaw = _ray_rear(shell, lx, lz, y_rear)
+            _seg_lamp(bm, (lx, ly + 0.008, lz), (hw * 0.30, 0.045, 0.085), mat_idx, yaw=yaw, is_rear=True)
+    elif style == "fd_capsule":
+        for sx in (-1.0, 1.0):
+            lx, lz = sx * hw * 0.62, th - 0.12
+            ly, yaw = _ray_rear(shell, lx, lz, y_rear)
+            _add_box(bm, (lx, ly + 0.006, lz), (hw * 0.30, 0.042, 0.085), mat_idx["trim"], rot_xyz=(0.0, 0.0, yaw), bevel=0.010)
+            _add_box(bm, (lx, ly + 0.020, lz), (hw * 0.26, 0.016, 0.06), mat_idx["brakelight"], rot_xyz=(0.0, 0.0, yaw), bevel=0.005)
+            _add_box(bm, (lx, ly + 0.024, lz + 0.045), (hw * 0.22, 0.012, 0.018), mat_idx["brakelight"], rot_xyz=(0.0, 0.0, yaw), bevel=0.003)
+    elif style == "nd_roundblade":
+        for sx in (-1.0, 1.0):
+            lx, lz = sx * hw * 0.62, th - 0.12
+            ly, yaw = _ray_rear(shell, lx, lz, y_rear)
+            _add_recessed_lamp(bm, (lx, ly + 0.008, lz), (0.115, 0.044, 0.115), mat_idx, "brakelight", round_lamp=True, is_rear=True, yaw=yaw)
+    elif style == "alfa_slit":
+        ty, _ = _ray_rear(shell, 0.0, th - 0.12, y_rear)
+        _add_box(bm, (0.0, ty + 0.004, th - 0.12), (bp["width"] * 0.80, 0.046, 0.07), mat_idx["trim"], bevel=0.010)
+        for sx in (-1.0, 1.0):
+            lx, lz = sx * hw * 0.60, th - 0.12
+            ly, yaw = _ray_rear(shell, lx, lz, y_rear)
+            _add_box(bm, (lx, ly + 0.020, lz), (hw * 0.34, 0.016, 0.030), mat_idx["brakelight"], rot_xyz=(0.0, 0.0, yaw), bevel=0.004)
+    elif style == "bmw_l_shape":
+        for sx in (-1.0, 1.0):
+            lx, lz = sx * hw * 0.62, th - 0.12
+            ly, yaw = _ray_rear(shell, lx, lz, y_rear)
+            _add_box(bm, (lx, ly + 0.010, lz), (hw * 0.28, 0.04, 0.10), mat_idx["trim"], rot_xyz=(0.0, 0.0, yaw), bevel=0.008)
+            _add_box(bm, (lx, ly + 0.022, lz), (hw * 0.22, 0.016, 0.05), mat_idx["brakelight"], rot_xyz=(0.0, 0.0, yaw), bevel=0.005)
+            _add_box(bm, (lx + sx * hw * 0.11, ly + 0.022, lz - 0.04), (0.028, 0.016, 0.09), mat_idx["brakelight"], rot_xyz=(0.0, 0.0, yaw), bevel=0.004)
+    elif style in ("quad_round", "quad_round_asym", "f40_mesh_quad", "enzo_proud_quad", "a80_pods"):
         if style == "f40_mesh_quad":
             my, _ = _ray_rear(shell, 0.0, th - 0.14, y_rear)
             _add_box(bm, (0.0, my + 0.002, th - 0.14), (bp["width"] * 0.82, 0.048, 0.21), mat_idx["grille"], box_uv=True)
@@ -975,9 +1236,16 @@ def _add_rear_details(
     _add_box(bm, (0.0, py_r + 0.020, gc + 0.38), (0.42, 0.032, 0.21), mat_idx["trim"], bevel=0.01)
     _add_plate_quad(bm, (0.0, py_r + 0.046, gc + 0.38), 0.34, 0.17, mat_idx["plate"], facing="rear")
 
-    # Rolled-lip Stainless Exhaust Tips
+    # v3: muffler + pipe run inward through the bumper, then tips proud
+    # of it, so every tip visibly intersects the rear face.
     ex = bp.get("exhaust_style", "single_cannon")
     ez = gc + 0.095
+    if ex == "side_exit_race":
+        for sx in (-1.0, 1.0):
+            _add_box(bm, (sx * hw * 0.55, r_axle + wr * 0.5, gc + 0.09), (0.24, 0.16, 0.11), mat_idx["trim"], bevel=0.02)
+            _add_cyl(bm, (sx * (hw + 0.015), r_axle + wr * 0.5, gc + 0.09), 0.038, 0.038, 0.22, mat_idx["chrome"], segments=14, axis="X")
+            _add_cyl(bm, (sx * (hw + 0.06), r_axle + wr * 0.5, gc + 0.09), 0.028, 0.028, 0.04, mat_idx["trim"], segments=12, axis="X")
+        return
     if ex == "triple_center":
         tips = (-0.095, 0.0, 0.095)
     elif ex in ("quad_ti", "quad_dual", "quad_dtm"):
@@ -993,8 +1261,10 @@ def _add_rear_details(
     else:
         tips = (hw * 0.55,)
     for ox in tips:
-        _add_cyl(bm, (ox, y_rear + 0.075, ez), 0.046 if len(tips) == 1 else 0.038, 0.046 if len(tips) == 1 else 0.038, 0.14, mat_idx["chrome"], segments=16, axis="Y")
-        _add_cyl(bm, (ox, y_rear + 0.135, ez), 0.034 if len(tips) == 1 else 0.028, 0.034 if len(tips) == 1 else 0.028, 0.035, mat_idx["trim"], segments=14, axis="Y")
+        _add_cyl(bm, (ox, y_rear - 0.20, ez), 0.030, 0.030, 0.42, mat_idx["chrome"], segments=14, axis="Y")
+        _add_cyl(bm, (ox, y_rear - 0.08, ez), 0.052 if len(tips) == 1 else 0.044, 0.052 if len(tips) == 1 else 0.044, 0.14, mat_idx["trim"], segments=16, axis="Y")
+        _add_cyl(bm, (ox, y_rear + 0.035, ez), 0.046 if len(tips) == 1 else 0.038, 0.046 if len(tips) == 1 else 0.038, 0.14, mat_idx["chrome"], segments=16, axis="Y")
+        _add_cyl(bm, (ox, y_rear + 0.105, ez), 0.034 if len(tips) == 1 else 0.028, 0.034 if len(tips) == 1 else 0.028, 0.035, mat_idx["trim"], segments=14, axis="Y")
 
 
 def _add_aero_and_livery(
@@ -1045,9 +1315,26 @@ def _add_aero_and_livery(
             _add_box(bm, (0.0, ly, lz + 0.012), (bp["width"] * 0.54, 0.072, 0.020), mat_idx["trim"], rot_xyz=(pitch, 0.0, 0.0), bevel=0.004)
 
     if bp.get("side_vents"):
+        # Front-fender inset only: thin recessed vent + slats, sunk into
+        # the flank. A door-sized block read as a floating box.
+        f_axle = y_front + bp["front_overhang"]
+        vy = f_axle - bp["wheel_radius"] * 1.18
+        vz = bp["belt_height"] - 0.18
         for sx in (-1.0, 1.0):
-            vx = _ray_side(shell, sx, 0.35, bp["belt_height"] - 0.28, sx * hw)
-            _add_box(bm, (vx + sx * 0.004, 0.35, bp["belt_height"] - 0.28), (0.024, 0.34, 0.14), mat_idx["grille"], bevel=0.006, box_uv=True)
+            vx = _ray_side(shell, sx, vy, vz, sx * hw)
+            _add_box(bm, (vx - sx * 0.002, vy, vz), (0.014, 0.22, 0.11), mat_idx["grille"], bevel=0.004, box_uv=True)
+            for dz in (-0.035, 0.0, 0.035):
+                _add_box(bm, (vx - sx * 0.002, vy, vz + dz), (0.014, 0.20, 0.018), mat_idx["trim"], bevel=0.003)
+
+    # F40/F50/SP-12EC: large side intake scoops behind front wheel arch.
+    if bp.get("side_intakes"):
+        f_axle = y_front + bp["front_overhang"]
+        iy = f_axle + bp["wheel_radius"] * 1.35
+        iz = bp["belt_height"] - 0.12
+        for sx in (-1.0, 1.0):
+            ix = _ray_side(shell, sx, iy, iz, sx * hw)
+            _add_box(bm, (ix + sx * 0.004, iy, iz), (0.03, 0.34, 0.24), mat_idx["grille"], bevel=0.01, box_uv=True)
+            _add_box(bm, (ix + sx * 0.004, iy, iz + 0.09), (0.034, 0.30, 0.03), mat_idx["trim"], bevel=0.006)
 
     # Airfoil Rear Wing
     ws = bp.get("wing_style", "none")
@@ -1089,6 +1376,7 @@ def _create_wheel_and_caliper(
     mat_idx: Dict[str, int],
     side_sign: float,
     parent: bpy.types.Object,
+    bp: Dict[str, Any] | None = None,
 ) -> None:
     bm_w = bmesh.new()
     uv = _uv_layer(bm_w)
@@ -1124,29 +1412,39 @@ def _create_wheel_and_caliper(
             for loop, uv_co in zip(f.loops, [(u0, v0), (u1, v0), (u1, v1), (u0, v1)]):
                 loop[uv].uv = uv_co
 
-    # Deep-dish chrome/metallic OPEN outer lip ring (cap_ends=False so spokes & drilled rotor gleam!)
-    _add_cyl(bm_w, (side_sign * (width * 0.06), 0.0, 0.0), rim_r * 0.96, rim_r * 0.96, width * 0.62, mat_idx["trim"], segments=28, axis="X")
-    _add_cyl(bm_w, (side_sign * (width * 0.44), 0.0, 0.0), rim_r * 1.02, rim_r * 1.02, 0.055, mat_idx["chrome"] if "chrome" in rim_style or "mesh" in rim_style else mat_idx["rim"], segments=28, axis="X", cap_ends=False)
-    _add_cyl(bm_w, (side_sign * (width * 0.30), 0.0, 0.0), rim_r * 0.90, rim_r * 0.90, 0.03, mat_idx["trim"], segments=24, axis="X")
+    # Open barrel only (no solid dark cap behind the spokes): the lip
+    # ring, rim-coloured barrel and rotor stay visible between spokes.
+    _add_cyl(bm_w, (side_sign * (width * 0.08), 0.0, 0.0), rim_r * 0.94, rim_r * 0.94, width * 0.52, mat_idx["rim"], segments=28, axis="X", cap_ends=False)
+    _add_cyl(bm_w, (side_sign * (width * 0.44), 0.0, 0.0), rim_r * 1.02, rim_r * 1.02, 0.055, mat_idx["chrome"], segments=28, axis="X", cap_ends=False)
+    _add_cyl(bm_w, (side_sign * (width * 0.28), 0.0, 0.0), rim_r * 0.88, rim_r * 0.88, 0.02, mat_idx["rim"], segments=24, axis="X", cap_ends=False)
 
     # Cross-drilled brake rotor with planar [0..1] UVs clearly visible behind spokes
-    disc_faces = _add_cyl(bm_w, (side_sign * (width * 0.37), 0.0, 0.0), rim_r * 0.72, rim_r * 0.72, 0.032, mat_idx["disc"], segments=24, axis="X")
+    disc_faces = _add_cyl(bm_w, (side_sign * (width * 0.30), 0.0, 0.0), rim_r * 0.72, rim_r * 0.72, 0.032, mat_idx["disc"], segments=24, axis="X")
     for f in disc_faces:
         if f.is_valid:
             for loop in f.loops:
                 co = loop.vert.co
                 loop[uv].uv = (co.y / (rim_r * 1.44) + 0.5, co.z / (rim_r * 1.44) + 0.5)
 
-    # Tapered 3D Rim Spokes + Lug Nuts (clearly proud of rotor & open lip!)
-    n_spokes = 8 if "8" in rim_style else (10 if any(t in rim_style for t in ("10", "multi", "mesh", "turbine")) else (6 if "6" in rim_style else (7 if "teledial" in rim_style else 5)))
-    spoke_w = 0.044 if n_spokes <= 6 else 0.028
+    # v3: sidewall rings + valve stem, then spokes from blueprint fields.
+    _add_cyl(bm_w, (side_sign * (width * 0.34), 0.0, 0.0), rim_r * 0.92, rim_r * 0.92, 0.012, mat_idx["tire"], segments=24, axis="X", cap_ends=False)
+    _add_cyl(bm_w, (side_sign * (width * 0.44), rim_r * 0.78, 0.0), 0.011, 0.011, width * 0.16, mat_idx["chrome"], segments=6, axis="X")
+
+    n_spokes = int(bp.get("spoke_count", 5)) if bp is not None else 5
+    dish = float(bp.get("dish_depth", 0.05)) if bp is not None else 0.05
+    # Few spokes: thick, widely spaced. Many: thin split spokes.
+    # dish_depth visibly insets the spoke plane behind the lip ring.
+    spoke_w = 0.052 if n_spokes <= 6 else (0.038 if n_spokes <= 8 else 0.028)
+    spoke_x = side_sign * max(width * 0.18, width * 0.42 - dish * 0.35)
     for k in range(n_spokes):
         ang = (k / n_spokes) * math.pi * 2.0
-        _add_box(bm_w, (side_sign * (width * 0.455), math.cos(ang) * rim_r * 0.49, math.sin(ang) * rim_r * 0.49), (0.036, rim_r * 0.88, spoke_w), mat_idx["rim"], rot_xyz=(ang, 0.0, 0.0), bevel=0.006)
+        _add_box(bm_w, (spoke_x, math.cos(ang) * rim_r * 0.52, math.sin(ang) * rim_r * 0.52), (0.040, rim_r * 0.96, spoke_w), mat_idx["rim"], rot_xyz=(ang, 0.0, 0.0), bevel=0.005)
+    # Hub ring at the spoke plane makes the dish step readable.
+    _add_cyl(bm_w, (spoke_x, 0.0, 0.0), rim_r * 0.22, rim_r * 0.22, 0.036, mat_idx["rim"], segments=16, axis="X")
     for k in range(5):
         ang = (k / 5.0) * math.pi * 2.0
-        _add_cyl(bm_w, (side_sign * (width * 0.48), math.cos(ang) * rim_r * 0.24, math.sin(ang) * rim_r * 0.24), 0.015, 0.015, 0.022, mat_idx["chrome"], segments=6, axis="X")
-    _add_cyl(bm_w, (side_sign * (width * 0.475), 0.0, 0.0), rim_r * 0.16, rim_r * 0.14, 0.038, mat_idx["chrome"] if "centerlock" in rim_style else mat_idx["rim"], segments=12, axis="X")
+        _add_cyl(bm_w, (side_sign * (width * 0.46), math.cos(ang) * rim_r * 0.24, math.sin(ang) * rim_r * 0.24), 0.015, 0.015, 0.022, mat_idx["chrome"], segments=6, axis="X")
+    _add_cyl(bm_w, (side_sign * (width * 0.46), 0.0, 0.0), rim_r * 0.15, rim_r * 0.13, 0.034, mat_idx["chrome"], segments=12, axis="X")
 
     mesh_w = bpy.data.meshes.new(f"Wheel_{suffix}_Mesh")
     bm_w.to_mesh(mesh_w)
@@ -1158,8 +1456,12 @@ def _create_wheel_and_caliper(
     obj_w.parent = parent
     bpy.context.collection.objects.link(obj_w)
 
+    # v3: caliper clamps at different angles front (inboard) vs rear.
     bm_c = bmesh.new()
-    _add_box(bm_c, (side_sign * (width * 0.26), radius * 0.34, radius * 0.14), (0.075, 0.125, 0.185), mat_idx["caliper"], bevel=0.016)
+    if suffix[0] == "F":
+        _add_box(bm_c, (side_sign * (width * 0.26), radius * 0.38, radius * 0.16), (0.075, 0.125, 0.185), mat_idx["caliper"], rot_xyz=(-0.45, 0.0, 0.0), bevel=0.016)
+    else:
+        _add_box(bm_c, (side_sign * (width * 0.26), radius * 0.30, radius * 0.18), (0.075, 0.125, 0.185), mat_idx["caliper"], rot_xyz=(0.45, 0.0, 0.0), bevel=0.016)
     mesh_c = bpy.data.meshes.new(f"Caliper_{suffix}_Mesh")
     bm_c.to_mesh(mesh_c)
     bm_c.free()
@@ -1218,7 +1520,7 @@ def build_single_car(bp: Dict[str, Any]) -> None:
         ("RL", Vector((track_half, r_axle, wr)), 1.0),
         ("RR", Vector((-track_half, r_axle, wr)), -1.0),
     ]:
-        _create_wheel_and_caliper(suffix, pos, wr, ww, bp["rim_style"], mats_list, mat_idx, side_sign, root)
+        _create_wheel_and_caliper(suffix, pos, wr, ww, bp["rim_style"], mats_list, mat_idx, side_sign, root, bp)
 
     _ensure_dir(BLEND_OUT_DIR)
     _ensure_dir(FBX_OUT_DIR)
@@ -1233,12 +1535,22 @@ def build_single_car(bp: Dict[str, Any]) -> None:
     )
 
 
+def _selected_blueprints() -> List[Dict[str, Any]]:
+    # WGMT_CAR_FILTER=nissan_skyline_r34,subaru_impreza_gc8 builds only those.
+    raw = os.environ.get("WGMT_CAR_FILTER", "").strip()
+    if not raw:
+        return CAR_BLUEPRINTS
+    wanted = {s.strip() for s in raw.split(",") if s.strip()}
+    return [bp for bp in CAR_BLUEPRINTS if bp["id"] in wanted]
+
+
 def main() -> None:
+    selected = _selected_blueprints()
     count = 0
-    for bp in CAR_BLUEPRINTS:
+    for bp in selected:
         build_single_car(bp)
         count += 1
-        print(f"[WGMT-CAR-V2] ({count}/33) {bp['id']}")
+        print(f"[WGMT-CAR-V2] ({count}/{len(selected)}) {bp['id']}")
     print(f"[WGMT-CAR-V2] DONE total={count}")
 
 

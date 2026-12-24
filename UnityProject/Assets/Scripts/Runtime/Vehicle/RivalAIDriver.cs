@@ -52,7 +52,8 @@ namespace KanoAyuWGMT.Vehicle
             Vector3 toTarget = (targetPoint - _car.transform.position).normalized;
             float signedAngle = Vector3.SignedAngle(_car.transform.forward, toTarget, Vector3.up);
 
-            _car.SteerInput = Mathf.Clamp(signedAngle / 24.0f, -1f, 1f);
+            // +angle = target is to the car's left, which is negative steering in InputHub convention
+            _car.SteerInput = Mathf.Clamp(-signedAngle / 24.0f, -1f, 1f);
 
             // Competitive WMMT-style pacing so highway battles stay dramatic and close
             float pace = _difficulty == DifficultyLevel.Legend ? 0.99f : (_difficulty == DifficultyLevel.Street ? 0.91f : 0.80f);

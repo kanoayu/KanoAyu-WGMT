@@ -44,6 +44,7 @@ namespace KanoAyuWGMT.Vehicle
         private float _headingYaw;
         private float _currentSteer;
         private float _shiftCooldown;
+        private const float ReverseTopMs = 12.0f;
 
         private void Awake()
         {
@@ -158,42 +159,108 @@ namespace KanoAyuWGMT.Vehicle
             float brk = ControlsEnabled ? Mathf.Clamp01(BrakeInput) : 0.85f;
             float str = ControlsEnabled ? Mathf.Clamp(SteerInput, -1f, 1f) : 0f;
 
-            UpdateLongitudinal(thr, brk, dt);
+            UpdateLongitudinal(thr, brk, dt, ControlsEnabled);
             UpdateSteeringAndPosition(str, dt);
             UpdateDrivetrainAndVisuals(thr, brk, dt);
         }
 
-        private void UpdateLongitudinal(float thr, float brk, float dt)
+        private int MaxGears()
+        {
+            return Spec != null ? Mathf.Clamp(Spec.gears, 4, 8) : 6;
+        }
+
+        private float GearFrac()
+        {
+            float gearTopMs = Mathf.Max(1.0f, _topSpeedMs / MaxGears() * CurrentGear);
+            return SpeedMs / gearTopMs;
+        }
+
+        private void UpdateLongitudinal(float thr, float brk, float dt, bool enabled)
         {
             // Power-to-speed curve mimics crisp arcade torque band & top-end aero drag
-            float speedNorm = Mathf.Clamp01(SpeedMs / Mathf.Max(20f, _topSpeedMs));
-            float dragDecel = 3.2f + speedNorm * speedNorm * (_accelRate * 0.92f);
-            float thrust = thr * _accelRate * (1.0f - 0.18f * speedNorm);
+            float speedNorm = Mathf.Clamp01(Mathf.Abs(SpeedMs) / Mathf.Max(20f, _topSpeedMs));
+            float dragDecel = 0.8f + speedNorm * speedNorm * (_accelRate * 0.75f);
+            float thrust = thr * _accelRate * (1.0f - 0.25f * speedNorm);
+
+            // Per-gear rev limiter: holding a low gear past its top speed cuts thrust
+            float overRev = Mathf.Clamp01((GearFrac() - 0.97f) / 0.06f);
+            thrust *= 1.0f - overRev * 0.95f;
+
+            if (SpeedMs < -0.5f && thr > 0.05f)
+            {
+                // Throttle while reversing first bleeds reverse speed, then accelerates forward
+                thrust = -thr * _accelRate * 0.65f;
+            }
 
             if (brk > 0.05f)
             {
-                thrust -= brk * (HandbrakeInput ? 26.0f : 32.0f);
+                if (SpeedMs > 0.5f)
+                {
+                    thrust -= brk * (HandbrakeInput ? 38.0f : 32.0f);
+                }
+                else if (SpeedMs < -0.5f)
+                {
+                    // Brake pedal while reversing accelerates reverse (arcade reverse convention)
+                    thrust -= brk * 14.0f;
+                }
+                else if (enabled)
+                {
+                    // Stopped: brake pedal engages reverse gear instead of sitting still
+                    thrust -= brk * 14.0f;
+                }
+                else
+                {
+                    thrust -= brk * 32.0f;
+                }
             }
 
-            if (HandbrakeInput && SpeedMs > 6f)
+            if (HandbrakeInput && brk <= 0.05f && Mathf.Abs(SpeedMs) > 0.5f)
             {
-                thrust -= 11.0f;
+                thrust -= Mathf.Sign(SpeedMs) * 20.0f;
             }
 
-            SpeedMs += (thrust - dragDecel * (thr < 0.05f ? 0.55f : 0.18f)) * dt;
-            SpeedMs = Mathf.Clamp(SpeedMs, 0f, _topSpeedMs * 1.05f);
+            float prevSpeed = SpeedMs;
+
+            if (SpeedMs > 0.0f)
+            {
+                SpeedMs += (thrust - dragDecel * (thr < 0.05f ? 0.55f : 1.0f)) * dt;
+            }
+            else if (SpeedMs < 0.0f)
+            {
+                SpeedMs += (thrust + dragDecel * 0.55f) * dt;
+            }
+            else
+            {
+                SpeedMs += thrust * dt;
+            }
+
+            // Coasting / handbrake must not roll the car backwards through zero
+            if (thr < 0.05f && brk <= 0.05f && !HandbrakeInput)
+            {
+                if (prevSpeed > 0.0f && SpeedMs < 0.0f) SpeedMs = 0.0f;
+                if (prevSpeed < 0.0f && SpeedMs > 0.0f) SpeedMs = 0.0f;
+            }
+
+            SpeedMs = Mathf.Clamp(SpeedMs, -ReverseTopMs, _topSpeedMs * 1.05f);
             SpeedKmh = SpeedMs * 3.6f;
         }
 
         private void UpdateSteeringAndPosition(float steerIn, float dt)
         {
             bool assist = SaveDataManager.Data.settings.assist == (int)AssistState.On;
-            float speedFactor = Mathf.Clamp01(SpeedKmh / 140.0f);
-            float maxSteer = Mathf.Lerp(32f, 11.5f, Mathf.Clamp01(SpeedKmh / 340.0f));
+            float absKmh = Mathf.Abs(SpeedKmh);
+            float speedFactor = Mathf.Clamp01(absKmh / 140.0f);
+            float maxSteer = Mathf.Lerp(32f, 11.5f, Mathf.Clamp01(absKmh / 340.0f));
             _currentSteer = Mathf.Lerp(_currentSteer, steerIn, dt * (assist ? 9.5f : 12.5f));
             SteerAngleDeg = _currentSteer * maxSteer;
 
-            float turnRate = _currentSteer * Mathf.Lerp(38f, 14.5f, Mathf.Clamp01(SpeedKmh / 340.0f)) * speedFactor;
+            // Turning needs a little speed, but must work from a standstill crawl, not only past 140 km/h.
+            float steerGate = Mathf.Clamp01(absKmh / 14.0f);
+            float turnRate = _currentSteer * Mathf.Lerp(38f, 14.5f, Mathf.Clamp01(absKmh / 340.0f)) * steerGate;
+            if (SpeedMs < -0.5f)
+            {
+                turnRate = -turnRate;
+            }
             if (HandbrakeInput)
             {
                 turnRate *= 1.48f;
@@ -250,7 +317,7 @@ namespace KanoAyuWGMT.Vehicle
             float yawDiff = Mathf.Abs(Mathf.DeltaAngle(_headingYaw, Mathf.Atan2(s.Forward.x, s.Forward.z) * Mathf.Rad2Deg));
             SlipAmount = Mathf.Clamp01(Mathf.Abs(_currentSteer) * speedFactor * (HandbrakeInput ? 1.0f : 0.45f) + (yawDiff / 55f));
 
-            // Track total forward distance smoothly across spline loop seam
+            // Track signed distance smoothly across spline loop seam (reversing must move the car back)
             float deltaDist = newDist - _prevDist;
             if (deltaDist < -_spline.TotalLength * 0.5f)
             {
@@ -261,7 +328,7 @@ namespace KanoAyuWGMT.Vehicle
                 deltaDist -= _spline.TotalLength;
             }
 
-            TotalProgressMeters += Mathf.Max(0f, deltaDist);
+            TotalProgressMeters += deltaDist;
             _prevDist = newDist;
             SplineDistance = newDist;
             LateralOffset = lat;
@@ -269,27 +336,38 @@ namespace KanoAyuWGMT.Vehicle
 
         private void UpdateDrivetrainAndVisuals(float thr, float brk, float dt)
         {
-            int maxGears = Spec != null ? Mathf.Clamp(Spec.gears, 4, 8) : 6;
-            float gearSpan = _topSpeedMs / maxGears;
-            float speedInGear = (SpeedMs - (CurrentGear - 1) * gearSpan * 0.85f) / Mathf.Max(8f, gearSpan);
-            float targetRpm = Mathf.Lerp(1050f, RedlineRpm * 1.03f, Mathf.Clamp01(0.18f + speedInGear * 0.85f));
+            int maxGears = MaxGears();
 
-            if (SpeedMs < 1.5f)
+            if (SpeedMs < -0.5f)
             {
-                targetRpm = Mathf.Lerp(980f, RedlineRpm * 0.65f, thr);
-            }
-
-            Rpm = Mathf.Lerp(Rpm, targetRpm, dt * 11.0f);
-
-            if (Transmission == TransmissionMode.Automatic && _shiftCooldown <= 0f)
-            {
-                if (Rpm > RedlineRpm * 0.94f && CurrentGear < maxGears && thr > 0.25f)
+                // Reverse: idle/rev lift only, never let AT shift out of 1st gear
+                if (CurrentGear != 1)
                 {
-                    RequestShiftUp();
+                    CurrentGear = 1;
                 }
-                else if (Rpm < RedlineRpm * 0.44f && CurrentGear > 1 && SpeedMs < gearSpan * CurrentGear * 0.72f)
+                Rpm = Mathf.Lerp(Rpm, Mathf.Lerp(980f, RedlineRpm * 0.55f, Mathf.Clamp01(brk)), dt * 11.0f);
+            }
+            else if (SpeedMs < 1.5f)
+            {
+                Rpm = Mathf.Lerp(Rpm, Mathf.Lerp(980f, RedlineRpm * 0.65f, thr), dt * 11.0f);
+            }
+            else
+            {
+                float gearTopMs = Mathf.Max(1.0f, _topSpeedMs / maxGears * CurrentGear);
+                float gearFrac = Mathf.Clamp01(SpeedMs / gearTopMs);
+                float targetRpm = Mathf.Lerp(1050f, RedlineRpm, Mathf.Clamp01(gearFrac * 1.08f - 0.02f));
+                Rpm = Mathf.Lerp(Rpm, targetRpm, dt * 11.0f);
+
+                if (Transmission == TransmissionMode.Automatic && _shiftCooldown <= 0f)
                 {
-                    RequestShiftDown();
+                    if (Rpm > RedlineRpm * 0.94f && CurrentGear < maxGears && thr > 0.25f)
+                    {
+                        RequestShiftUp();
+                    }
+                    else if (Rpm < RedlineRpm * 0.44f && CurrentGear > 1 && GearFrac() < 0.72f)
+                    {
+                        RequestShiftDown();
+                    }
                 }
             }
 

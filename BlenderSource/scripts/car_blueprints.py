@@ -656,6 +656,101 @@ CAR_BLUEPRINTS: List[Dict[str, Any]] = [
 ]
 
 
+# v3 realism fields (additive only; existing keys untouched).
+# door_shutline_y: absolute Y just ahead of the front wheel arch (front door
+#   shutline). hood_shutline_y: absolute Y of the front panel/hood shutline.
+# spoke_count / dish_depth drive rims; nose_shape / tail_shape drive the
+#   station shaping; has_antenna drives the roof antenna.
+_V3_FIELDS: Dict[str, Dict[str, Any]] = {
+    "subaru_levorg_vm": dict(door_shutline_y=-0.98, hood_shutline_y=-1.51, nose_shape="rounded", tail_shape="wagon", spoke_count=5, dish_depth=0.045, has_antenna=True, lamp_signature="hex_hawkeye"),
+    "subaru_wrx_vab": dict(door_shutline_y=-0.95, hood_shutline_y=-1.47, nose_shape="rounded", tail_shape="sedan", spoke_count=10, dish_depth=0.040, has_antenna=True, lamp_signature="hex_hawkeye"),
+    "subaru_impreza_gc8": dict(door_shutline_y=-0.94, hood_shutline_y=-1.41, nose_shape="rounded", tail_shape="fastback", spoke_count=10, dish_depth=0.040, has_antenna=True, lamp_signature="rally_gc8"),
+    "subaru_rex_k21": dict(door_shutline_y=-0.68, hood_shutline_y=-0.99, nose_shape="rounded", tail_shape="hatch", spoke_count=5, dish_depth=0.110, has_antenna=False, lamp_signature="retro_round2"),
+    "subaru_360_k111": dict(door_shutline_y=-0.63, hood_shutline_y=-1.09, nose_shape="rounded", tail_shape="hatch", spoke_count=5, dish_depth=0.100, has_antenna=False, lamp_signature="bugeye_chrome"),
+    "nissan_gtr_r35": dict(door_shutline_y=-1.01, hood_shutline_y=-1.53, nose_shape="blunt", tail_shape="fastback", spoke_count=5, dish_depth=0.045, has_antenna=False, lamp_signature="gtr_r35_mouth"),
+    "nissan_skyline_r32": dict(door_shutline_y=-0.98, hood_shutline_y=-1.46, nose_shape="rounded", tail_shape="fastback", spoke_count=5, dish_depth=0.050, has_antenna=True, lamp_signature="r32_nismo"),
+    "nissan_skyline_r33": dict(door_shutline_y=-1.01, hood_shutline_y=-1.50, nose_shape="rounded", tail_shape="fastback", spoke_count=6, dish_depth=0.050, has_antenna=True, lamp_signature="r33_aero"),
+    "nissan_skyline_r34": dict(door_shutline_y=-0.99, hood_shutline_y=-1.46, nose_shape="rounded", tail_shape="fastback", spoke_count=6, dish_depth=0.050, has_antenna=True, lamp_signature="r34_xenon"),
+    "mazda_rx8": dict(door_shutline_y=-0.98, hood_shutline_y=-1.42, nose_shape="rounded", tail_shape="fastback", spoke_count=5, dish_depth=0.045, has_antenna=True, lamp_signature="rx8_smile"),
+    "mazda_rx7_fc3s": dict(door_shutline_y=-0.87, hood_shutline_y=-1.35, nose_shape="wedge", tail_shape="decklid", spoke_count=5, dish_depth=0.050, has_antenna=True, lamp_signature="popup_80s"),
+    "mazda_rx7_fd3s": dict(door_shutline_y=-0.88, hood_shutline_y=-1.32, nose_shape="wedge", tail_shape="fastback", spoke_count=5, dish_depth=0.050, has_antenna=True, lamp_signature="popup_fd"),
+    "mazda_roadster_nd": dict(door_shutline_y=-0.85, hood_shutline_y=-1.13, nose_shape="rounded", tail_shape="roadster", spoke_count=8, dish_depth=0.045, has_antenna=False, lamp_signature="nd_cateye"),
+    "toyota_levin_ae86": dict(door_shutline_y=-0.88, hood_shutline_y=-1.36, nose_shape="blunt", tail_shape="hatch", spoke_count=8, dish_depth=0.070, has_antenna=True, lamp_signature="levin_fixed"),
+    "toyota_levin_ae92": dict(door_shutline_y=-0.89, hood_shutline_y=-1.37, nose_shape="blunt", tail_shape="fastback", spoke_count=6, dish_depth=0.050, has_antenna=True, lamp_signature="ae92_fixed"),
+    "toyota_levin_ae111": dict(door_shutline_y=-0.91, hood_shutline_y=-1.38, nose_shape="rounded", tail_shape="fastback", spoke_count=6, dish_depth=0.050, has_antenna=True, lamp_signature="ae111_multi"),
+    "toyota_86_gn6": dict(door_shutline_y=-0.91, hood_shutline_y=-1.28, nose_shape="rounded", tail_shape="fastback", spoke_count=10, dish_depth=0.040, has_antenna=True, lamp_signature="gt86_wide"),
+    "toyota_supra_jza70": dict(door_shutline_y=-0.93, hood_shutline_y=-1.38, nose_shape="wedge", tail_shape="decklid", spoke_count=5, dish_depth=0.050, has_antenna=True, lamp_signature="popup_80s"),
+    "toyota_supra_jza80": dict(door_shutline_y=-0.93, hood_shutline_y=-1.34, nose_shape="rounded", tail_shape="fastback", spoke_count=5, dish_depth=0.050, has_antenna=True, lamp_signature="supra_a80"),
+    "dmc_delorean_dmc12": dict(door_shutline_y=-0.86, hood_shutline_y=-1.38, nose_shape="wedge", tail_shape="decklid", spoke_count=8, dish_depth=0.090, has_antenna=False, lamp_signature="dmc_quadrect"),
+    "opel_calibra": dict(door_shutline_y=-0.98, hood_shutline_y=-1.45, nose_shape="rounded", tail_shape="fastback", spoke_count=5, dish_depth=0.050, has_antenna=True, lamp_signature="calibra_slit"),
+    "alfa_155_v6_ti": dict(door_shutline_y=-0.94, hood_shutline_y=-1.44, nose_shape="blunt", tail_shape="sedan", spoke_count=10, dish_depth=0.050, has_antenna=True, lamp_signature="alfa_scudetto_rect"),
+    "alfa_159": dict(door_shutline_y=-0.97, hood_shutline_y=-1.48, nose_shape="rounded", tail_shape="sedan", spoke_count=7, dish_depth=0.050, has_antenna=True, lamp_signature="alfa_6eye"),
+    "alfa_brera": dict(door_shutline_y=-0.85, hood_shutline_y=-1.40, nose_shape="rounded", tail_shape="shooting_brake", spoke_count=7, dish_depth=0.050, has_antenna=True, lamp_signature="alfa_6eye"),
+    "ferrari_f40": dict(door_shutline_y=-0.85, hood_shutline_y=-1.45, nose_shape="wedge", tail_shape="decklid", spoke_count=5, dish_depth=0.060, has_antenna=False, lamp_signature="f40_lexan"),
+    "ferrari_f50": dict(door_shutline_y=-0.92, hood_shutline_y=-1.49, nose_shape="wedge", tail_shape="decklid", spoke_count=5, dish_depth=0.060, has_antenna=False, lamp_signature="f50_curved"),
+    "ferrari_enzo": dict(door_shutline_y=-0.92, hood_shutline_y=-1.59, nose_shape="pointed", tail_shape="fastback", spoke_count=5, dish_depth=0.060, has_antenna=False, lamp_signature="enzo_f1nose"),
+    "ferrari_laferrari": dict(door_shutline_y=-0.91, hood_shutline_y=-1.57, nose_shape="pointed", tail_shape="fastback", spoke_count=5, dish_depth=0.045, has_antenna=False, lamp_signature="laf_suspended"),
+    "ferrari_sp12_ec": dict(door_shutline_y=-0.92, hood_shutline_y=-1.48, nose_shape="wedge", tail_shape="fastback", spoke_count=5, dish_depth=0.060, has_antenna=False, lamp_signature="sp12_eggcrate"),
+    "ferrari_f80": dict(door_shutline_y=-0.94, hood_shutline_y=-1.63, nose_shape="pointed", tail_shape="fastback", spoke_count=5, dish_depth=0.045, has_antenna=False, lamp_signature="f80_visor"),
+    "bmw_m3_e46": dict(door_shutline_y=-1.06, hood_shutline_y=-1.42, nose_shape="rounded", tail_shape="fastback", spoke_count=10, dish_depth=0.040, has_antenna=True, lamp_signature="bmw_kidney_e46"),
+    "bmw_m3_e92": dict(door_shutline_y=-1.07, hood_shutline_y=-1.45, nose_shape="rounded", tail_shape="fastback", spoke_count=5, dish_depth=0.045, has_antenna=True, lamp_signature="bmw_kidney_e92"),
+    "bmw_m3_gtr_e46": dict(door_shutline_y=-1.03, hood_shutline_y=-1.44, nose_shape="rounded", tail_shape="fastback", spoke_count=5, dish_depth=0.080, has_antenna=False, lamp_signature="bmw_kidney_e46"),
+}
+
+for _bp in CAR_BLUEPRINTS:
+    _bp.update(_V3_FIELDS.get(_bp["id"], {}))
+
+
+# Motif-silhouette fields (additive; defaults preserve current shaping).
+# hood_rise: exponent of nose->beltline rise (low ~0.45 = long sloped bonnet,
+#   high ~0.85 = upright boxy bonnet, e.g. kei vans / AE86 / R32).
+# screen_exp: windshield rise exponent (<1 steep upright, >1 laid-back).
+# deck_fall: exponent of beltline->tail fall (low = fastback, high = upright).
+# popup: "flat" (FC lids flush) or "raised" (FD lids popped up).
+# gullwing / side_intakes: distinctive per-motif features.
+_MOTIF_FIELDS: Dict[str, Dict[str, Any]] = {
+    "subaru_levorg_vm": dict(hood_rise=0.62, screen_exp=0.85, deck_fall=1.05),
+    "subaru_wrx_vab": dict(hood_rise=0.60, screen_exp=0.90, deck_fall=1.10),
+    "subaru_impreza_gc8": dict(hood_rise=0.68, screen_exp=0.90, deck_fall=1.12),
+    "subaru_rex_k21": dict(hood_rise=0.88, screen_exp=0.55, deck_fall=1.25),
+    "subaru_360_k111": dict(hood_rise=0.92, screen_exp=0.50, deck_fall=1.25),
+    "nissan_gtr_r35": dict(hood_rise=0.55, screen_exp=1.05, deck_fall=0.85),
+    "nissan_skyline_r32": dict(hood_rise=0.80, screen_exp=0.80, deck_fall=1.10),
+    "nissan_skyline_r33": dict(hood_rise=0.62, screen_exp=0.95, deck_fall=0.95),
+    "nissan_skyline_r34": dict(hood_rise=0.60, screen_exp=1.0, deck_fall=0.90),
+    "mazda_rx8": dict(hood_rise=0.55, screen_exp=1.10, deck_fall=0.80),
+    "mazda_rx7_fc3s": dict(hood_rise=0.72, screen_exp=0.85, deck_fall=1.15, popup="flat"),
+    "mazda_rx7_fd3s": dict(hood_rise=0.58, screen_exp=1.05, deck_fall=0.82, popup="raised"),
+    "mazda_roadster_nd": dict(hood_rise=0.58, screen_exp=1.15, deck_fall=0.85),
+    "toyota_levin_ae86": dict(hood_rise=0.85, screen_exp=0.70, deck_fall=1.15),
+    "toyota_levin_ae92": dict(hood_rise=0.78, screen_exp=0.85, deck_fall=1.05),
+    "toyota_levin_ae111": dict(hood_rise=0.68, screen_exp=0.95, deck_fall=1.00),
+    "toyota_86_gn6": dict(hood_rise=0.55, screen_exp=1.10, deck_fall=0.85),
+    "toyota_supra_jza70": dict(hood_rise=0.70, screen_exp=0.85, deck_fall=1.12),
+    "toyota_supra_jza80": dict(hood_rise=0.52, screen_exp=1.15, deck_fall=0.80),
+    "dmc_delorean_dmc12": dict(hood_rise=0.78, screen_exp=0.75, deck_fall=1.20, gullwing=True),
+    "opel_calibra": dict(hood_rise=0.60, screen_exp=1.05, deck_fall=0.85),
+    "alfa_155_v6_ti": dict(hood_rise=0.75, screen_exp=0.85, deck_fall=1.15),
+    "alfa_159": dict(hood_rise=0.65, screen_exp=0.95, deck_fall=1.05),
+    "alfa_brera": dict(hood_rise=0.60, screen_exp=1.0, deck_fall=0.90),
+    "ferrari_f40": dict(hood_rise=0.50, screen_exp=0.90, deck_fall=1.10, side_intakes=True),
+    "ferrari_f50": dict(hood_rise=0.52, screen_exp=1.05, deck_fall=1.00, side_intakes=True),
+    "ferrari_enzo": dict(hood_rise=0.45, screen_exp=1.20, deck_fall=0.85),
+    "ferrari_laferrari": dict(hood_rise=0.45, screen_exp=1.20, deck_fall=0.85),
+    "ferrari_sp12_ec": dict(hood_rise=0.55, screen_exp=1.05, deck_fall=0.90, side_intakes=True),
+    "ferrari_f80": dict(hood_rise=0.42, screen_exp=1.25, deck_fall=0.80),
+    "bmw_m3_e46": dict(hood_rise=0.62, screen_exp=0.95, deck_fall=1.05),
+    "bmw_m3_e92": dict(hood_rise=0.58, screen_exp=1.05, deck_fall=0.90),
+    "bmw_m3_gtr_e46": dict(hood_rise=0.60, screen_exp=0.95, deck_fall=1.05),
+}
+
+for _bp in CAR_BLUEPRINTS:
+    _bp.update(_MOTIF_FIELDS.get(_bp["id"], {}))
+    # F50 is a closed coupe in reality (no open-top canopy).
+    if _bp["id"] == "ferrari_f50":
+        _bp.pop("open_top", None)
+
+
 def get_car_blueprint(car_id: str) -> Dict[str, Any]:
     for bp in CAR_BLUEPRINTS:
         if bp["id"] == car_id:

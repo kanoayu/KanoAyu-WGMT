@@ -135,15 +135,11 @@ PrefabInstance:
     - target: {fileID: -5298041352971934448, guid: 8b8d5abc8ccd74168af0731ee2195126, type: 3}
       propertyPath: 'm_Materials.Array.data[2]'
       value: 
-      objectReference: {fileID: 2100000, guid: d4d619b3a1eaa4f28b080ad66b9ecd68, type: 2}
+      objectReference: {fileID: 2100000, guid: 044434710222e4dd6a7d90c77f43d144, type: 2}
     - target: {fileID: -5298041352971934448, guid: 8b8d5abc8ccd74168af0731ee2195126, type: 3}
       propertyPath: 'm_Materials.Array.data[3]'
       value: 
       objectReference: {fileID: 2100000, guid: aa9cfcbcc457945dfbbd4371a634dcde, type: 2}
-    - target: {fileID: -5298041352971934448, guid: 8b8d5abc8ccd74168af0731ee2195126, type: 3}
-      propertyPath: 'm_Materials.Array.data[4]'
-      value: 
-      objectReference: {fileID: 2100000, guid: 044434710222e4dd6a7d90c77f43d144, type: 2}
     - target: {fileID: -1924490307718590441, guid: 8b8d5abc8ccd74168af0731ee2195126, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
       value: 
@@ -159,15 +155,11 @@ PrefabInstance:
     - target: {fileID: -1765097783736378317, guid: 8b8d5abc8ccd74168af0731ee2195126, type: 3}
       propertyPath: 'm_Materials.Array.data[2]'
       value: 
-      objectReference: {fileID: 2100000, guid: d4d619b3a1eaa4f28b080ad66b9ecd68, type: 2}
+      objectReference: {fileID: 2100000, guid: 044434710222e4dd6a7d90c77f43d144, type: 2}
     - target: {fileID: -1765097783736378317, guid: 8b8d5abc8ccd74168af0731ee2195126, type: 3}
       propertyPath: 'm_Materials.Array.data[3]'
       value: 
       objectReference: {fileID: 2100000, guid: aa9cfcbcc457945dfbbd4371a634dcde, type: 2}
-    - target: {fileID: -1765097783736378317, guid: 8b8d5abc8ccd74168af0731ee2195126, type: 3}
-      propertyPath: 'm_Materials.Array.data[4]'
-      value: 
-      objectReference: {fileID: 2100000, guid: 044434710222e4dd6a7d90c77f43d144, type: 2}
     - target: {fileID: -1748203986799191022, guid: 8b8d5abc8ccd74168af0731ee2195126, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
       value: 
@@ -179,15 +171,11 @@ PrefabInstance:
     - target: {fileID: -1748203986799191022, guid: 8b8d5abc8ccd74168af0731ee2195126, type: 3}
       propertyPath: 'm_Materials.Array.data[2]'
       value: 
-      objectReference: {fileID: 2100000, guid: d4d619b3a1eaa4f28b080ad66b9ecd68, type: 2}
+      objectReference: {fileID: 2100000, guid: 044434710222e4dd6a7d90c77f43d144, type: 2}
     - target: {fileID: -1748203986799191022, guid: 8b8d5abc8ccd74168af0731ee2195126, type: 3}
       propertyPath: 'm_Materials.Array.data[3]'
       value: 
       objectReference: {fileID: 2100000, guid: aa9cfcbcc457945dfbbd4371a634dcde, type: 2}
-    - target: {fileID: -1748203986799191022, guid: 8b8d5abc8ccd74168af0731ee2195126, type: 3}
-      propertyPath: 'm_Materials.Array.data[4]'
-      value: 
-      objectReference: {fileID: 2100000, guid: 044434710222e4dd6a7d90c77f43d144, type: 2}
     - target: {fileID: -499051745466949921, guid: 8b8d5abc8ccd74168af0731ee2195126, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
       value: 
@@ -207,15 +195,11 @@ PrefabInstance:
     - target: {fileID: 2291359249194904397, guid: 8b8d5abc8ccd74168af0731ee2195126, type: 3}
       propertyPath: 'm_Materials.Array.data[2]'
       value: 
-      objectReference: {fileID: 2100000, guid: d4d619b3a1eaa4f28b080ad66b9ecd68, type: 2}
+      objectReference: {fileID: 2100000, guid: 044434710222e4dd6a7d90c77f43d144, type: 2}
     - target: {fileID: 2291359249194904397, guid: 8b8d5abc8ccd74168af0731ee2195126, type: 3}
       propertyPath: 'm_Materials.Array.data[3]'
       value: 
       objectReference: {fileID: 2100000, guid: aa9cfcbcc457945dfbbd4371a634dcde, type: 2}
-    - target: {fileID: 2291359249194904397, guid: 8b8d5abc8ccd74168af0731ee2195126, type: 3}
-      propertyPath: 'm_Materials.Array.data[4]'
-      value: 
-      objectReference: {fileID: 2100000, guid: 044434710222e4dd6a7d90c77f43d144, type: 2}
     - target: {fileID: 8010790150022310970, guid: 8b8d5abc8ccd74168af0731ee2195126, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
       value: 

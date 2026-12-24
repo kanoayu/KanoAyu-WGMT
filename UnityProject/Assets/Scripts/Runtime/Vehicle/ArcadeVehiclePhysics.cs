@@ -24,10 +24,11 @@ namespace KanoAyuWGMT.Vehicle
         public float SplineDistance { get; private set; }
         public float TotalProgressMeters { get; private set; }
         public float LateralOffset { get; private set; }
+        public float YawOffsetDeg { get; private set; }
         public bool IsScrapingWall { get; private set; }
         public bool JustShiftedUp { get; private set; }
         public bool JustBlowOff { get; private set; }
-        public bool IsReversing => SpeedMs < -0.5f;
+        public bool IsReversing => SpeedMs < -0.35f;
 
         // Control inputs fed by Player InputHub or RivalAIDriver
         public float ThrottleInput { get; set; }
@@ -37,19 +38,21 @@ namespace KanoAyuWGMT.Vehicle
         public bool FlashInput { get; set; }
         public bool ControlsEnabled { get; set; } = true;
 
-        private static readonly List<ArcadeVehiclePhysics> _registry = new List<ArcadeVehiclePhysics>();
+        private static readonly List<ArcadeVehiclePhysics> s_registry = new List<ArcadeVehiclePhysics>();
+        private const float ReverseTopMs = 12.0f;
+        private const float ReverseHoldDelay = 0.35f;
+        private const float MaxSubStepDt = 1f / 120f;
+        private const float MaxFrameDt = 0.05f;
+
         private Rigidbody _rb;
         private HighwaySpline _spline;
         private float _sparkThrottle;
-        private float _prevLateral;
-        private float _prevDist;
         private float _prevBoost;
         private float _topSpeedMs;
         private float _accelRate;
-        private float _headingYaw;
         private float _currentSteer;
         private float _shiftCooldown;
-        private const float ReverseTopMs = 12.0f;
+        private float _reverseHoldTimer;
 
         private void Awake()
         {
@@ -57,28 +60,29 @@ namespace KanoAyuWGMT.Vehicle
             _rb.useGravity = false;
             _rb.isKinematic = true;
             _rb.interpolation = RigidbodyInterpolation.None;
-            if (!_registry.Contains(this))
+
+            if (!s_registry.Contains(this))
             {
-                _registry.Add(this);
+                s_registry.Add(this);
             }
-        }
-
-        private void OnDestroy()
-        {
-            _registry.Remove(this);
-        }
-
-        private void OnDisable()
-        {
-            _registry.Remove(this);
         }
 
         private void OnEnable()
         {
-            if (!_registry.Contains(this))
+            if (!s_registry.Contains(this))
             {
-                _registry.Add(this);
+                s_registry.Add(this);
             }
+        }
+
+        private void OnDisable()
+        {
+            s_registry.Remove(this);
+        }
+
+        private void OnDestroy()
+        {
+            s_registry.Remove(this);
         }
 
         public void Configure(
@@ -115,37 +119,38 @@ namespace KanoAyuWGMT.Vehicle
                 return;
             }
 
-            SplineSample s = _spline.SampleAtDistance(dist);
-            Vector3 pos = s.Position + s.Right * lateral;
-            transform.position = pos;
+            SplineDistance = _spline.WrapDistance(dist);
+            LateralOffset = lateral;
+            YawOffsetDeg = 0f;
+
+            SplineSample s = _spline.SampleAtDistance(SplineDistance);
+            transform.position = s.Position + s.Right * LateralOffset;
             transform.rotation = Quaternion.LookRotation(s.Forward, s.Up);
-            _headingYaw = Mathf.Atan2(s.Forward.x, s.Forward.z) * Mathf.Rad2Deg;
 
             ThrottleInput = 0f;
             BrakeInput = 0f;
             SteerInput = 0f;
             HandbrakeInput = false;
             FlashInput = false;
+
             _currentSteer = 0f;
             _shiftCooldown = 0f;
-            _prevLateral = lateral;
+            _reverseHoldTimer = 0f;
             _sparkThrottle = 0f;
 
             SpeedMs = 0f;
             SpeedKmh = 0f;
             Rpm = 1050f;
             CurrentGear = 1;
-            SplineDistance = _spline.WrapDistance(dist);
-            _prevDist = SplineDistance;
             TotalProgressMeters = 0f;
-            LateralOffset = lateral;
             SlipAmount = 0f;
             IsScrapingWall = false;
         }
 
         public void RequestShiftUp()
         {
-            int maxGears = Spec != null ? Mathf.Clamp(Spec.gears, 4, 8) : 6;
+            int maxGears = GetMaxGears();
+
             if (CurrentGear >= maxGears || _shiftCooldown > 0f)
             {
                 return;
@@ -154,7 +159,7 @@ namespace KanoAyuWGMT.Vehicle
             CurrentGear++;
             _shiftCooldown = 0.16f;
             JustShiftedUp = true;
-            Rpm *= 0.72f;
+            Rpm = Mathf.Max(RedlineRpm * 0.56f, Rpm * 0.72f);
             VisualRig?.TriggerAfterfire();
         }
 
@@ -172,13 +177,14 @@ namespace KanoAyuWGMT.Vehicle
 
         public void SetSlipstreamBoost(float bonusFactor)
         {
-            if (bonusFactor > 0.01f)
+            if (bonusFactor > 0.01f && SpeedMs > 10f)
             {
-                SpeedMs = Mathf.Min(_topSpeedMs * 1.07f, SpeedMs + bonusFactor * Time.fixedDeltaTime);
+                SpeedMs = Mathf.Min(_topSpeedMs * 1.07f, SpeedMs + bonusFactor * Time.deltaTime);
+                SpeedKmh = SpeedMs * 3.6f;
             }
         }
 
-        private void FixedUpdate()
+        public void SimulateFrame(float frameDt)
         {
             JustShiftedUp = false;
             JustBlowOff = false;
@@ -189,8 +195,26 @@ namespace KanoAyuWGMT.Vehicle
                 return;
             }
 
-            float dt = Time.fixedDeltaTime;
+            float remaining = Mathf.Clamp(frameDt, 0f, MaxFrameDt);
+
+            if (remaining <= 0f)
+            {
+                return;
+            }
+
+            int steps = Mathf.Max(1, Mathf.CeilToInt(remaining / MaxSubStepDt));
+            float subDt = remaining / steps;
+
+            for (int i = 0; i < steps; i++)
+            {
+                SimulateStep(subDt);
+            }
+        }
+
+        private void SimulateStep(float dt)
+        {
             _shiftCooldown = Mathf.Max(0f, _shiftCooldown - dt);
+            _sparkThrottle = Mathf.Max(0f, _sparkThrottle - dt);
 
             if (!ControlsEnabled)
             {
@@ -205,210 +229,242 @@ namespace KanoAyuWGMT.Vehicle
             float brk = ControlsEnabled ? Mathf.Clamp01(BrakeInput) : 0f;
             float str = ControlsEnabled ? Mathf.Clamp(SteerInput, -1f, 1f) : 0f;
 
-            UpdateLongitudinal(thr, brk, dt, ControlsEnabled);
-            UpdateSteeringAndPosition(str, dt);
+            UpdateLongitudinal(thr, brk, dt);
+            UpdateMotionOnSpline(str, dt);
             ResolveCollisions(dt);
-            UpdateDrivetrainAndVisuals(thr, brk, dt);
+            ApplySplineTransform();
+            UpdateDrivetrain(thr, brk, dt);
         }
 
-        private int MaxGears()
+        private int GetMaxGears()
         {
             return Spec != null ? Mathf.Clamp(Spec.gears, 4, 8) : 6;
         }
 
-        private float GearFrac()
+        private float GetGearTopMs(int gear)
         {
-            float gearTopMs = Mathf.Max(1.0f, _topSpeedMs / MaxGears() * CurrentGear);
-            return SpeedMs / gearTopMs;
+            int maxGears = GetMaxGears();
+            float t = (gear - 1f) / Mathf.Max(1f, maxGears - 1f);
+            float ratio = Mathf.Lerp(0.28f, 1.0f, t);
+            return Mathf.Max(6.0f, _topSpeedMs * ratio);
         }
 
-        private void UpdateLongitudinal(float thr, float brk, float dt, bool enabled)
+        private void UpdateLongitudinal(float thr, float brk, float dt)
         {
-            // Power-to-speed curve mimics crisp arcade torque band & top-end aero drag
-            float speedNorm = Mathf.Clamp01(Mathf.Abs(SpeedMs) / Mathf.Max(20f, _topSpeedMs));
-            float dragDecel = 0.8f + speedNorm * speedNorm * (_accelRate * 0.75f);
-            float thrust = thr * _accelRate * (1.0f - 0.25f * speedNorm);
-
-            // Per-gear rev limiter: holding a low gear past its top speed cuts thrust
-            float overRev = Mathf.Clamp01((GearFrac() - 0.97f) / 0.06f);
-            thrust *= 1.0f - overRev * 0.95f;
-
-            if (SpeedMs < -0.5f && thr > 0.05f)
+            if (!ControlsEnabled)
             {
-                // Throttle while reversing first bleeds reverse speed, then accelerates forward
-                thrust = -thr * _accelRate * 0.65f;
+                SpeedMs = Mathf.MoveTowards(SpeedMs, 0f, 45f * dt);
+                SpeedKmh = SpeedMs * 3.6f;
+                _reverseHoldTimer = 0f;
+                return;
             }
 
-            if (brk > 0.05f)
+            if (SpeedMs > 0.08f)
             {
-                if (SpeedMs > 0.5f)
-                {
-                    thrust -= brk * (HandbrakeInput ? 38.0f : 32.0f);
-                }
-                else if (SpeedMs < -0.5f)
-                {
-                    // Brake pedal while reversing accelerates reverse (arcade reverse convention)
-                    thrust -= brk * 14.0f;
-                }
-                else if (enabled)
-                {
-                    // Stopped: brake pedal engages reverse gear instead of sitting still
-                    thrust -= brk * 14.0f;
-                }
-                else
-                {
-                    thrust -= brk * 32.0f;
-                }
+                StepForwardSpeed(thr, brk, dt);
             }
-
-            if (HandbrakeInput && brk <= 0.05f && Mathf.Abs(SpeedMs) > 0.5f)
+            else if (SpeedMs < -0.08f)
             {
-                thrust -= Mathf.Sign(SpeedMs) * 20.0f;
-            }
-
-            float prevSpeed = SpeedMs;
-
-            if (SpeedMs > 0.0f)
-            {
-                SpeedMs += (thrust - dragDecel * (thr < 0.05f ? 0.55f : 1.0f)) * dt;
-            }
-            else if (SpeedMs < 0.0f)
-            {
-                SpeedMs += (thrust + dragDecel * 0.55f) * dt;
+                StepReverseSpeed(thr, brk, dt);
             }
             else
             {
-                SpeedMs += thrust * dt;
-            }
-
-            // Coasting / handbrake must not roll the car backwards through zero
-            if (thr < 0.05f && brk <= 0.05f && !HandbrakeInput)
-            {
-                if (prevSpeed > 0.0f && SpeedMs < 0.0f) SpeedMs = 0.0f;
-                if (prevSpeed < 0.0f && SpeedMs > 0.0f) SpeedMs = 0.0f;
+                StepStoppedState(thr, brk, dt);
             }
 
             SpeedMs = Mathf.Clamp(SpeedMs, -ReverseTopMs, _topSpeedMs * 1.05f);
             SpeedKmh = SpeedMs * 3.6f;
         }
 
-        private void UpdateSteeringAndPosition(float steerIn, float dt)
+        private void StepForwardSpeed(float thr, float brk, float dt)
+        {
+            _reverseHoldTimer = 0f;
+            int maxGears = GetMaxGears();
+            float gearRatioT = (CurrentGear - 1f) / Mathf.Max(1f, maxGears - 1f);
+            float torqueMult = Mathf.Lerp(1.28f, 1.0f, gearRatioT);
+            float speedNorm = Mathf.Clamp01(SpeedMs / Mathf.Max(20f, _topSpeedMs));
+            float dragDecel = 0.9f + speedNorm * speedNorm * (_accelRate * 0.72f);
+            float thrust = thr * _accelRate * torqueMult * (1.0f - 0.22f * speedNorm);
+
+            // Only cut thrust on redline in Manual mode so Automatic never stalls
+            if (Transmission == TransmissionMode.Manual && CurrentGear < maxGears)
+            {
+                float gearTopMs = GetGearTopMs(CurrentGear);
+                float overRev = Mathf.Clamp01((SpeedMs / gearTopMs - 0.985f) / 0.025f);
+                thrust *= 1.0f - overRev;
+            }
+
+            float brakeDecel = brk > 0.05f ? brk * (HandbrakeInput ? 40.0f : 34.0f) : 0f;
+
+            if (HandbrakeInput && brk <= 0.05f)
+            {
+                brakeDecel = 14.0f;
+            }
+
+            float netDrag = thr < 0.05f ? dragDecel * 0.65f + 2.2f : dragDecel;
+            SpeedMs += (thrust - brakeDecel - netDrag) * dt;
+
+            // Clamp at zero so braking stops cleanly before reverse engages
+            if (SpeedMs < 0f)
+            {
+                SpeedMs = 0f;
+            }
+        }
+
+        private void StepReverseSpeed(float thr, float brk, float dt)
+        {
+            // Pressing throttle while reversing always drives positively back to forward!
+            if (thr > 0.05f)
+            {
+                _reverseHoldTimer = 0f;
+                SpeedMs = Mathf.MoveTowards(SpeedMs, 0f, (30.0f * thr + 6.0f) * dt);
+                return;
+            }
+
+            if (brk > 0.05f)
+            {
+                SpeedMs = Mathf.MoveTowards(SpeedMs, -ReverseTopMs, 13.0f * brk * dt);
+                return;
+            }
+
+            SpeedMs = Mathf.MoveTowards(SpeedMs, 0f, 7.5f * dt);
+        }
+
+        private void StepStoppedState(float thr, float brk, float dt)
+        {
+            if (thr > 0.05f)
+            {
+                _reverseHoldTimer = 0f;
+                SpeedMs += thr * _accelRate * 1.25f * dt;
+                return;
+            }
+
+            if (brk > 0.2f)
+            {
+                _reverseHoldTimer += dt;
+
+                if (_reverseHoldTimer >= ReverseHoldDelay)
+                {
+                    SpeedMs -= 11.0f * brk * dt;
+                }
+                else
+                {
+                    SpeedMs = 0f;
+                }
+
+                return;
+            }
+
+            _reverseHoldTimer = 0f;
+            SpeedMs = 0f;
+        }
+
+        private void UpdateMotionOnSpline(float steerIn, float dt)
         {
             bool assist = SaveDataManager.Data.settings.assist == (int)AssistState.On;
             float absKmh = Mathf.Abs(SpeedKmh);
-            float speedFactor = Mathf.Clamp01(absKmh / 140.0f);
-            float maxSteer = Mathf.Lerp(32f, 11.5f, Mathf.Clamp01(absKmh / 340.0f));
-            _currentSteer = Mathf.Lerp(_currentSteer, steerIn, dt * (assist ? 9.5f : 12.5f));
-            SteerAngleDeg = _currentSteer * maxSteer;
+            float steerLerp = assist ? 9.0f : 11.5f;
+            _currentSteer = Mathf.Lerp(_currentSteer, steerIn, 1f - Mathf.Exp(-steerLerp * dt));
 
-            // Turning needs a little speed, but must work from a standstill crawl, not only past 140 km/h.
-            float steerGate = Mathf.Clamp01(absKmh / 14.0f);
-            float turnRate = _currentSteer * Mathf.Lerp(38f, 14.5f, Mathf.Clamp01(absKmh / 340.0f)) * steerGate;
-            if (SpeedMs < -0.5f)
+            float maxWheelDeg = Mathf.Lerp(30f, 12f, Mathf.Clamp01(absKmh / 340f));
+            SteerAngleDeg = _currentSteer * maxWheelDeg;
+
+            float steerGate = Mathf.Clamp01(absKmh / 8.0f);
+            float steerRate = _currentSteer * Mathf.Lerp(48f, 27f, Mathf.Clamp01(absKmh / 340f)) * steerGate;
+
+            if (SpeedMs < -0.1f)
             {
-                turnRate = -turnRate;
-            }
-            if (HandbrakeInput)
-            {
-                turnRate *= 1.48f;
+                steerRate = -steerRate;
             }
 
-            // Drivetrain flavor (AWD sharper planted line, FR/MR livelier corner rotation)
+            if (HandbrakeInput && SpeedMs > 8f)
+            {
+                steerRate *= 1.38f;
+            }
+
             DrivetrainType dtType = Spec != null ? Spec.GetDrivetrain() : DrivetrainType.FR;
             if (dtType == DrivetrainType.MR)
             {
-                turnRate *= 1.12f;
+                steerRate *= 1.09f;
             }
             else if (dtType == DrivetrainType.AWD)
             {
-                turnRate *= 1.04f;
+                steerRate *= 1.04f;
             }
 
-            _headingYaw += turnRate * dt;
+            // Road curvature centrifugal pull balanced by arcade grip assist
+            SplineSample sCurr = _spline.SampleAtDistance(SplineDistance);
+            float roadFollow = assist ? 0.58f : 0.42f;
+            float curvPush = -sCurr.SignedCurvature * SpeedMs * (1.0f - roadFollow);
 
-            Vector3 forwardVec = Quaternion.Euler(0f, _headingYaw, 0f) * Vector3.forward;
-            Vector3 nextPos = transform.position + forwardVec * (SpeedMs * dt);
+            YawOffsetDeg += (steerRate + curvPush) * dt;
 
-            float newDist = _spline.ProjectWorldPos(nextPos, SplineDistance, out float lat, out float along);
-            SplineSample s = _spline.SampleAtDistance(newDist);
-
-            along = Mathf.Clamp(along, -3f, 3f);
-
-            // Clamp smoothly to Shuto concrete barriers with sparks & tangential scrape physics (no tumbling!)
-            float maxLat = s.RoadWidth * 0.5f - 1.12f;
-
-            float maxLatStep = 0.4f * (dt / 0.02f);
-            lat = Mathf.Clamp(lat, _prevLateral - maxLatStep, _prevLateral + maxLatStep);
-
-            if (Mathf.Abs(lat) > maxLat)
+            // Self-centering tire grip returns nose cleanly down the lane
+            if (Mathf.Abs(steerIn) < 0.12f)
             {
-                float sign = Mathf.Sign(lat);
-                lat = sign * maxLat;
+                float alignDamp = Mathf.Lerp(5.4f, 3.6f, Mathf.Clamp01(absKmh / 320f));
+                if (HandbrakeInput) alignDamp *= 0.35f;
+                YawOffsetDeg = Mathf.Lerp(YawOffsetDeg, 0f, 1f - Mathf.Exp(-alignDamp * dt));
+            }
+
+            YawOffsetDeg = Mathf.Clamp(YawOffsetDeg, -46f, 46f);
+
+            // Direct Frenet integration: zero double-counting, zero polyline teleportation
+            float rad = YawOffsetDeg * Mathf.Deg2Rad;
+            float dForward = SpeedMs * Mathf.Cos(rad) * dt;
+            float dLateral = SpeedMs * Mathf.Sin(rad) * dt;
+
+            SplineDistance = _spline.WrapDistance(SplineDistance + dForward);
+            TotalProgressMeters += dForward;
+            LateralOffset += dLateral;
+
+            // Smooth concrete barrier clamping with WMMT tangential scrape
+            SplineSample sNext = _spline.SampleAtDistance(SplineDistance);
+            float maxLat = sNext.RoadWidth * 0.5f - 1.12f;
+
+            if (Mathf.Abs(LateralOffset) > maxLat)
+            {
+                float sign = Mathf.Sign(LateralOffset);
+                LateralOffset = sign * maxLat;
                 IsScrapingWall = true;
 
-                // Softly align heading away from wall & shave slight speed like WMMT
-                float roadYaw = Mathf.Atan2(s.Forward.x, s.Forward.z) * Mathf.Rad2Deg;
-                _headingYaw = Mathf.LerpAngle(_headingYaw, roadYaw, dt * 8.5f);
-                SpeedMs *= (1.0f - 0.14f * dt);
+                if (YawOffsetDeg * sign > 0f)
+                {
+                    YawOffsetDeg = Mathf.Lerp(YawOffsetDeg, -sign * 1.2f, 1f - Mathf.Exp(-14f * dt));
+                }
 
-                Vector3 hitWorld = s.Position + s.Right * (sign * (s.RoadWidth * 0.5f - 0.08f)) + s.Up * 0.55f;
-                VisualRig?.TriggerWallSparks(hitWorld);
+                SpeedMs *= Mathf.Max(0.85f, 1.0f - 0.08f * dt);
+                SpeedKmh = SpeedMs * 3.6f;
+
+                if (_sparkThrottle <= 0f)
+                {
+                    _sparkThrottle = 0.06f;
+                    Vector3 hitPos = sNext.Position + sNext.Right * (sign * (sNext.RoadWidth * 0.5f - 0.08f)) + sNext.Up * 0.55f;
+                    VisualRig?.TriggerWallSparks(hitPos);
+                }
             }
 
-            Vector3 alignedPos = s.Position + s.Forward * along + s.Right * lat;
-            Vector3 finalFwd = Quaternion.Euler(0f, _headingYaw, 0f) * Vector3.forward;
-            Vector3 projFwd = Vector3.ProjectOnPlane(finalFwd, s.Up).normalized;
-            if (projFwd.sqrMagnitude < 0.01f)
-            {
-                projFwd = s.Forward;
-            }
-
-            transform.position = alignedPos;
-            transform.rotation = Quaternion.LookRotation(projFwd, s.Up);
-
-            float yawDiff = Mathf.Abs(Mathf.DeltaAngle(_headingYaw, Mathf.Atan2(s.Forward.x, s.Forward.z) * Mathf.Rad2Deg));
-            SlipAmount = Mathf.Clamp01(Mathf.Abs(_currentSteer) * speedFactor * (HandbrakeInput ? 1.0f : 0.45f) + (yawDiff / 55f));
-
-            // Track signed distance smoothly across spline loop seam (reversing must move the car back)
-            float deltaDist = newDist - _prevDist;
-            if (deltaDist < -_spline.TotalLength * 0.5f)
-            {
-                deltaDist += _spline.TotalLength;
-            }
-            else if (deltaDist > _spline.TotalLength * 0.5f)
-            {
-                deltaDist -= _spline.TotalLength;
-            }
-
-            TotalProgressMeters += deltaDist;
-            _prevDist = newDist;
-            SplineDistance = newDist;
-            LateralOffset = lat;
-            _prevLateral = lat;
+            float slipSteer = Mathf.Abs(_currentSteer) * Mathf.Clamp01(absKmh / 140f) * (HandbrakeInput ? 1.0f : 0.42f);
+            SlipAmount = Mathf.Clamp01(slipSteer + Mathf.Abs(YawOffsetDeg) / 55f);
         }
 
         private void ResolveCollisions(float dt)
         {
-            if (_sparkThrottle > 0f)
-            {
-                _sparkThrottle -= dt;
-            }
+            ResolveTrafficCollisions(dt);
 
-            ResolveTraffic(dt);
-
-            for (int i = 0; i < _registry.Count; i++)
+            for (int i = 0; i < s_registry.Count; i++)
             {
-                ArcadeVehiclePhysics other = _registry[i];
+                ArcadeVehiclePhysics other = s_registry[i];
                 if (other == null || other == this || other._spline != _spline)
                 {
                     continue;
                 }
 
-                ResolveCarCollision(other);
+                ResolveRivalCollision(other, dt);
             }
         }
 
-        private void ResolveTraffic(float dt)
+        private void ResolveTrafficCollisions(float dt)
         {
             if (TrafficSpawner.Instance == null)
             {
@@ -425,151 +481,145 @@ namespace KanoAyuWGMT.Vehicle
                     continue;
                 }
 
+                float lonLimit = c.IsTruck ? 5.2f : 4.3f;
+                float latLimit = c.IsTruck ? 1.96f : 1.82f;
                 float dLon = WrappedDist(SplineDistance - c.Distance);
-                if (Mathf.Abs(dLon) >= 5.0f)
+
+                if (Mathf.Abs(dLon) >= lonLimit)
                 {
                     continue;
                 }
 
                 float dLat = LateralOffset - c.LateralOffset;
-                if (Mathf.Abs(dLat) >= 2.4f)
+
+                if (Mathf.Abs(dLat) >= latLimit)
                 {
                     continue;
                 }
 
-                float targetLat = c.LateralOffset + Mathf.Sign(dLat == 0f ? 1f : dLat) * 2.4f;
-                float maxPush = 0.6f * (dt / 0.02f);
-                float deltaLat = Mathf.Clamp(targetLat - LateralOffset, -maxPush, maxPush);
-                ShiftLateral(deltaLat);
+                float pushSign = dLat == 0f ? (LateralOffset >= 0f ? -1f : 1f) : Mathf.Sign(dLat);
 
-                if (SpeedMs > c.SpeedMs + 0.5f)
+                // Rear-end hit: cushion speed and nudge aside so player never glues behind a truck
+                if (dLon < -2.2f && Mathf.Abs(dLat) < 1.35f && SpeedMs > c.SpeedMs)
                 {
-                    SpeedMs = Mathf.Max(c.SpeedMs + 0.5f, 0f);
+                    SpeedMs = Mathf.Max(c.SpeedMs * 0.95f, SpeedMs * 0.72f);
                     SpeedKmh = SpeedMs * 3.6f;
+                    LateralOffset += pushSign * 3.8f * dt;
+                    EmitHitSparks(c.Transform.position);
+                    continue;
                 }
 
-                float worldDist = Vector3.Distance(transform.position, c.Transform.position);
-                if (worldDist < 3.2f && _sparkThrottle <= 0f)
-                {
-                    _sparkThrottle = 0.25f;
-                    VisualRig?.TriggerWallSparks(transform.position);
-                }
+                float targetLat = c.LateralOffset + pushSign * latLimit;
+                LateralOffset = Mathf.MoveTowards(LateralOffset, targetLat, 6.5f * dt);
+                SpeedMs *= Mathf.Max(0.92f, 1.0f - 0.06f * dt);
+                SpeedKmh = SpeedMs * 3.6f;
+                EmitHitSparks(c.Transform.position);
             }
         }
 
-        public void ResolveCarCollision(ArcadeVehiclePhysics other)
+        private void ResolveRivalCollision(ArcadeVehiclePhysics other, float dt)
         {
-            if (other == null || other == this)
-            {
-                return;
-            }
-
             float dLon = WrappedDist(SplineDistance - other.SplineDistance);
-            if (Mathf.Abs(dLon) >= 4.5f)
+
+            if (Mathf.Abs(dLon) >= 4.3f)
             {
                 return;
             }
 
             float dLat = LateralOffset - other.LateralOffset;
-            if (Mathf.Abs(dLat) >= 2.2f)
+
+            if (Mathf.Abs(dLat) >= 1.80f)
             {
                 return;
             }
 
-            float sign = dLat == 0f ? 1f : Mathf.Sign(dLat);
-            ShiftLateral(sign * 0.6f);
+            float pushSign = dLat == 0f ? 1f : Mathf.Sign(dLat);
+            float overlap = 1.80f - Mathf.Abs(dLat);
+            float step = Mathf.Min(overlap * 0.5f, 4.5f * dt);
 
-            if (SpeedMs > other.SpeedMs)
+            LateralOffset += pushSign * step;
+            other.LateralOffset -= pushSign * step;
+
+            if (dLon < -2.4f && SpeedMs > other.SpeedMs)
             {
-                SpeedMs = Mathf.Max(other.SpeedMs, 0f);
+                float avg = (SpeedMs + other.SpeedMs) * 0.5f;
+                SpeedMs = Mathf.Lerp(SpeedMs, avg * 0.94f, 0.45f);
+                other.SpeedMs = Mathf.Min(other._topSpeedMs * 1.05f, Mathf.Lerp(other.SpeedMs, avg * 1.04f, 0.35f));
                 SpeedKmh = SpeedMs * 3.6f;
+                other.SpeedKmh = other.SpeedMs * 3.6f;
             }
+
+            EmitHitSparks((transform.position + other.transform.position) * 0.5f);
         }
 
-        private void ShiftLateral(float deltaLat)
+        private void EmitHitSparks(Vector3 worldPos)
         {
-            if (deltaLat == 0f)
+            if (_sparkThrottle > 0f)
             {
                 return;
             }
 
+            _sparkThrottle = 0.14f;
+            VisualRig?.TriggerWallSparks(worldPos);
+        }
+
+        private void ApplySplineTransform()
+        {
             SplineSample s = _spline.SampleAtDistance(SplineDistance);
             float maxLat = s.RoadWidth * 0.5f - 1.12f;
-            float newLat = Mathf.Clamp(LateralOffset + deltaLat, -maxLat, maxLat);
-            float applied = newLat - LateralOffset;
+            LateralOffset = Mathf.Clamp(LateralOffset, -maxLat, maxLat);
 
-            if (applied == 0f)
-            {
-                return;
-            }
-
-            transform.position += s.Right * applied;
-            LateralOffset = newLat;
-            _prevLateral = newLat;
+            transform.position = s.Position + s.Right * LateralOffset;
+            Quaternion yawRot = Quaternion.AngleAxis(YawOffsetDeg, s.Up);
+            Vector3 projFwd = (yawRot * s.Forward).normalized;
+            transform.rotation = Quaternion.LookRotation(projFwd, s.Up);
         }
 
-        private float WrappedDist(float d)
+        private void UpdateDrivetrain(float thr, float brk, float dt)
         {
-            if (_spline == null || _spline.TotalLength <= 0f)
-            {
-                return d;
-            }
+            int maxGears = GetMaxGears();
+            float rpmLerp = 1f - Mathf.Exp(-11.0f * dt);
 
-            float half = _spline.TotalLength * 0.5f;
-            if (d < -half)
+            if (SpeedMs < -0.35f)
             {
-                d += _spline.TotalLength;
-            }
-            else if (d > half)
-            {
-                d -= _spline.TotalLength;
-            }
-
-            return d;
-        }
-
-        private void UpdateDrivetrainAndVisuals(float thr, float brk, float dt)
-        {
-            int maxGears = MaxGears();
-
-            if (SpeedMs < -0.5f)
-            {
-                // Reverse: idle/rev lift only, never let AT shift out of 1st gear
                 if (CurrentGear != 1)
                 {
                     CurrentGear = 1;
                 }
-                Rpm = Mathf.Lerp(Rpm, Mathf.Lerp(980f, RedlineRpm * 0.55f, Mathf.Clamp01(brk)), dt * 11.0f);
+
+                float revRpm = Mathf.Lerp(1000f, RedlineRpm * 0.52f, Mathf.Clamp01(Mathf.Abs(SpeedMs) / ReverseTopMs));
+                Rpm = Mathf.Lerp(Rpm, revRpm, rpmLerp);
             }
-            else if (SpeedMs < 1.5f)
+            else if (SpeedMs < 1.2f)
             {
-                Rpm = Mathf.Lerp(Rpm, Mathf.Lerp(980f, RedlineRpm * 0.65f, thr), dt * 11.0f);
+                Rpm = Mathf.Lerp(Rpm, Mathf.Lerp(980f, RedlineRpm * 0.58f, thr), rpmLerp);
             }
             else
             {
-                float gearTopMs = Mathf.Max(1.0f, _topSpeedMs / maxGears * CurrentGear);
-                float gearFrac = Mathf.Clamp01(SpeedMs / gearTopMs);
-                float targetRpm = Mathf.Lerp(1050f, RedlineRpm, Mathf.Clamp01(gearFrac * 1.08f - 0.02f));
-                Rpm = Mathf.Lerp(Rpm, targetRpm, dt * 11.0f);
+                float gearTopMs = GetGearTopMs(CurrentGear);
+                float prevTopMs = CurrentGear > 1 ? GetGearTopMs(CurrentGear - 1) * 0.62f : 0f;
+                float gearSpan = Mathf.Max(4.0f, gearTopMs - prevTopMs);
+                float frac = Mathf.Clamp01((SpeedMs - prevTopMs) / gearSpan);
+                float targetRpm = Mathf.Lerp(RedlineRpm * 0.42f, RedlineRpm * 0.99f, frac);
+                Rpm = Mathf.Lerp(Rpm, targetRpm, rpmLerp);
 
                 if (Transmission == TransmissionMode.Automatic && _shiftCooldown <= 0f)
                 {
-                    if (Rpm > RedlineRpm * 0.94f && CurrentGear < maxGears && thr > 0.25f)
+                    if (CurrentGear < maxGears && SpeedMs >= gearTopMs * 0.93f && thr > 0.2f)
                     {
                         RequestShiftUp();
                     }
-                    else if (Rpm < RedlineRpm * 0.44f && CurrentGear > 1 && GearFrac() < 0.72f)
+                    else if (CurrentGear > 1 && SpeedMs < GetGearTopMs(CurrentGear - 1) * 0.72f)
                     {
                         RequestShiftDown();
                     }
                 }
             }
 
-            // Turbo boost gauge (-0.8 to +2.0 BAR) with blow-off detection on lift-off
             float maxBoost = Tier == TuningTier.WanganMax840 ? 2.0f : (Tier == TuningTier.Street600 ? 1.45f : 0.95f);
             float targetBoost = thr > 0.2f ? Mathf.Lerp(-0.2f, maxBoost, Mathf.Clamp01(Rpm / RedlineRpm)) : -0.7f;
             _prevBoost = BoostBar;
-            BoostBar = Mathf.Lerp(BoostBar, targetBoost, dt * 4.8f);
+            BoostBar = Mathf.Lerp(BoostBar, targetBoost, 1f - Mathf.Exp(-4.8f * dt));
 
             if (_prevBoost > 0.65f && thr < 0.1f && BoostBar < _prevBoost)
             {
@@ -582,6 +632,20 @@ namespace KanoAyuWGMT.Vehicle
                 VisualRig.SetBrakeLamp(brk > 0.08f ? LampState.Lit : LampState.Dim);
                 VisualRig.SetHeadLamp(FlashInput ? LampState.Flash : LampState.Lit);
             }
+        }
+
+        private float WrappedDist(float d)
+        {
+            if (_spline == null || _spline.TotalLength <= 0f)
+            {
+                return d;
+            }
+
+            float half = _spline.TotalLength * 0.5f;
+
+            if (d < -half) return d + _spline.TotalLength;
+            if (d > half) return d - _spline.TotalLength;
+            return d;
         }
     }
 }

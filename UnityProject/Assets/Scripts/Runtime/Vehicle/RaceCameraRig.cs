@@ -14,9 +14,8 @@ namespace KanoAyuWGMT.Vehicle
         private ArcadeVehiclePhysics _vehicle;
         private bool _garageOrbit;
         private float _orbitAngle = 32f;
-        private Vector3 _smoothPos;
-        private Vector3 _smoothVel;
-        private bool _smoothInit;
+        private float _followYawOffset;
+        private float _accelLag;
 
         private void Awake()
         {
@@ -29,7 +28,7 @@ namespace KanoAyuWGMT.Vehicle
             }
 
             TargetCamera.clearFlags = CameraClearFlags.Skybox;
-            TargetCamera.backgroundColor = new Color(0.012f, 0.020f, 0.048f);
+            TargetCamera.backgroundColor = new Color(0.004f, 0.008f, 0.022f);
             TargetCamera.farClipPlane = 1800f;
             TargetCamera.nearClipPlane = 0.2f;
             TargetCamera.fieldOfView = 62f;
@@ -47,8 +46,8 @@ namespace KanoAyuWGMT.Vehicle
             _vehicle = vehicle;
             _followTarget = vehicle != null ? vehicle.transform : null;
             _garageOrbit = false;
-            _smoothInit = false;
-            _smoothVel = Vector3.zero;
+            _followYawOffset = 0f;
+            _accelLag = 0f;
         }
 
         public void CycleViewMode()
@@ -85,7 +84,15 @@ namespace KanoAyuWGMT.Vehicle
 
         private void UpdateRaceFollow()
         {
-            float speedNorm = _vehicle != null ? Mathf.Clamp01(_vehicle.SpeedKmh / 340f) : 0f;
+            float dt = Time.deltaTime;
+            float speedKmh = _vehicle != null ? _vehicle.SpeedKmh : 0f;
+            float speedNorm = Mathf.Clamp01(Mathf.Abs(speedKmh) / 340f);
+            float yawOffset = _vehicle != null ? _vehicle.YawOffsetDeg : 0f;
+            float targetLag = speedKmh > 0f ? speedNorm * 0.72f : -0.25f * speedNorm;
+
+            _accelLag = Mathf.Lerp(_accelLag, targetLag, 1f - Mathf.Exp(-6.0f * dt));
+            _followYawOffset = Mathf.Lerp(_followYawOffset, yawOffset * 0.45f, 1f - Mathf.Exp(-10.0f * dt));
+
             Vector3 localOffset;
             Vector3 lookOffset;
             float targetFov;
@@ -93,7 +100,7 @@ namespace KanoAyuWGMT.Vehicle
             switch (ViewMode)
             {
                 case CameraViewMode.ChaseWide:
-                    localOffset = new Vector3(0f, 2.35f, -6.9f - speedNorm * 1.1f);
+                    localOffset = new Vector3(0f, 2.35f, -6.75f - _accelLag * 1.15f);
                     lookOffset = new Vector3(0f, 0.95f, 14f);
                     targetFov = Mathf.Lerp(62f, 84f, speedNorm);
                     break;
@@ -108,28 +115,20 @@ namespace KanoAyuWGMT.Vehicle
                     targetFov = Mathf.Lerp(70f, 92f, speedNorm);
                     break;
                 default:
-                    localOffset = new Vector3(0f, 1.92f, -5.55f - speedNorm * 0.95f);
+                    localOffset = new Vector3(0f, 1.92f, -5.45f - _accelLag);
                     lookOffset = new Vector3(0f, 0.85f, 12f);
                     targetFov = Mathf.Lerp(60f, 82f, speedNorm);
                     break;
             }
 
-            Vector3 desiredPos = _followTarget.TransformPoint(localOffset);
-            float smoothTime = ViewMode == CameraViewMode.ChaseDynamic || ViewMode == CameraViewMode.ChaseWide ? 0.14f : 0.04f;
-
-            if (!_smoothInit)
-            {
-                _smoothPos = desiredPos;
-                _smoothInit = true;
-            }
-
-            _smoothPos = Vector3.SmoothDamp(_smoothPos, desiredPos, ref _smoothVel, smoothTime, float.MaxValue, Time.deltaTime);
-            transform.position = _smoothPos;
-
+            // Car-relative spring framing: zero rubber-band lag or 50/60 Hz beat jitter
+            Quaternion springYaw = Quaternion.AngleAxis(-_followYawOffset * (ViewMode == CameraViewMode.BonnetHood || ViewMode == CameraViewMode.BumperSense ? 0.1f : 1.0f), _followTarget.up);
+            Vector3 desiredPos = _followTarget.position + (springYaw * _followTarget.rotation) * localOffset;
             Vector3 lookPos = _followTarget.TransformPoint(lookOffset);
-            float rotFactor = 1f - Mathf.Exp(-10f * Time.deltaTime);
-            transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(lookPos - transform.position, Vector3.up), rotFactor);
-            TargetCamera.fieldOfView = Mathf.Lerp(TargetCamera.fieldOfView, targetFov, Time.deltaTime * 6f);
+
+            transform.position = desiredPos;
+            transform.rotation = Quaternion.LookRotation(lookPos - transform.position, Vector3.up);
+            TargetCamera.fieldOfView = Mathf.Lerp(TargetCamera.fieldOfView, targetFov, 1f - Mathf.Exp(-6.0f * dt));
         }
     }
 }

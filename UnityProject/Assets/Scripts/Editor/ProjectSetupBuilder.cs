@@ -10,6 +10,8 @@ using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
 using KanoAyuWGMT.Core;
+using KanoAyuWGMT.Vehicle;
+using KanoAyuWGMT.World;
 
 namespace KanoAyuWGMT.Editor
 {
@@ -61,6 +63,8 @@ namespace KanoAyuWGMT.Editor
             {
                 Debug.Log("[WGMT-VERIFY] All 33 cars, 13 env/traffic models, 13 anime girl portraits, 3 courses, 12 story episodes verified OK");
             }
+
+            VerifyDrivingSimulation();
         }
 
         [MenuItem("KanoAyu WGMT/2. Build macOS (Apple Silicon + Metal)")]
@@ -845,6 +849,135 @@ namespace KanoAyuWGMT.Editor
                 m.EnableKeyword("_NORMALMAP");
                 m.SetTexture("_BumpMap", tex);
                 SetFloat(m, "_BumpScale", scale);
+            }
+        }
+
+        [MenuItem("KanoAyu WGMT/5. Verify Driving Simulation")]
+        public static void VerifyDrivingSimulation()
+        {
+            GameDataCatalog.EnsureLoaded();
+            SaveDataManager.EnsureLoaded();
+            CarSpecEntry spec = GameDataCatalog.GetCar("nissan_skyline_r34");
+
+            GameObject host = new GameObject("WGMT_DriveSimTest");
+            try
+            {
+                HighwaySpline wangan = CourseLayouts.BuildSpline(CourseId.WanganBayshore);
+                ArcadeVehiclePhysics car = CreateTestCar(host.transform, "TestPlayer", spec, wangan, 0f, -2.5f);
+                float dt = 1f / 60f;
+
+                // 1. Countdown hold: locked at start line with zero speed/drift
+                car.ControlsEnabled = false;
+                car.ThrottleInput = 1f;
+                car.BrakeInput = 1f;
+                StepFrames(car, 120, dt);
+                Require(Mathf.Abs(car.SpeedKmh) < 0.01f, $"Countdown leaked speed={car.SpeedKmh}");
+                Require(Mathf.Abs(car.TotalProgressMeters) < 0.01f, $"Countdown moved dist={car.TotalProgressMeters}");
+
+                // 2. Full-throttle AT acceleration: smooth monotonic climb past 250 km/h
+                car.ControlsEnabled = true;
+                car.ThrottleInput = 1f;
+                car.BrakeInput = 0f;
+                float prevProg = 0f;
+                for (int i = 0; i < 840; i++)
+                {
+                    car.SimulateFrame(dt);
+                    float dProg = car.TotalProgressMeters - prevProg;
+                    Require(dProg >= -0.001f && dProg < 3.0f, $"Accel glitch dProg={dProg} at frame {i}");
+                    prevProg = car.TotalProgressMeters;
+                }
+                Require(car.CurrentGear >= 5, $"AT failed to upshift gear={car.CurrentGear}");
+                Require(car.SpeedKmh > 250f, $"Top accel too slow speed={car.SpeedKmh}");
+
+                // 3. Steering right/left and self-centering return
+                float lat0 = car.LateralOffset;
+                car.SteerInput = 1f;
+                StepFrames(car, 60, dt);
+                Require(car.LateralOffset > lat0 + 1.5f, $"Right steer weak lat0={lat0} lat1={car.LateralOffset}");
+                float latR = car.LateralOffset;
+                car.SteerInput = -1f;
+                StepFrames(car, 60, dt);
+                Require(car.LateralOffset < latR - 0.5f, $"Left steer weak latR={latR} lat2={car.LateralOffset}");
+                car.SteerInput = 0f;
+                StepFrames(car, 90, dt);
+                Require(Mathf.Abs(car.YawOffsetDeg) < 3.0f, $"Self-align failed yaw={car.YawOffsetDeg}");
+
+                // 4. Brake -> stop hold -> reverse -> throttle recovers forward!
+                car.PlaceOnSpline(100f, 0f);
+                car.ThrottleInput = 1f;
+                StepFrames(car, 240, dt);
+                Require(car.SpeedKmh > 130f, $"Pre-brake speed low={car.SpeedKmh}");
+
+                car.ThrottleInput = 0f;
+                car.BrakeInput = 1f;
+                StepFrames(car, 160, dt);
+                Require(car.IsReversing && car.SpeedKmh < -15f, $"Reverse failed rev={car.IsReversing} spd={car.SpeedKmh}");
+
+                car.BrakeInput = 0f;
+                car.ThrottleInput = 1f;
+                StepFrames(car, 120, dt);
+                Require(!car.IsReversing && car.SpeedKmh > 60f, $"Forward recovery failed rev={car.IsReversing} spd={car.SpeedKmh}");
+
+                // 5. Rival AI on tight C1 Inner Loop
+                HighwaySpline c1 = CourseLayouts.BuildSpline(CourseId.C1Inner);
+                ArcadeVehiclePhysics pC1 = CreateTestCar(host.transform, "C1Player", spec, c1, 0f, -2.5f);
+                ArcadeVehiclePhysics rC1 = CreateTestCar(host.transform, "C1Rival", spec, c1, 10f, 2.5f);
+                RivalAIDriver ai = rC1.gameObject.AddComponent<RivalAIDriver>();
+                ai.Initialize(rC1, pC1, c1, DifficultyLevel.Street, 2.0f);
+
+                int wallFrames = 0;
+                float peakRivalKmh = 0f;
+                for (int i = 0; i < 1200; i++)
+                {
+                    ai.TickAI(dt);
+                    rC1.SimulateFrame(dt);
+                    if (rC1.IsScrapingWall) wallFrames++;
+                    if (rC1.SpeedKmh > peakRivalKmh) peakRivalKmh = rC1.SpeedKmh;
+                }
+
+                float wallRatio = wallFrames / 1200f;
+                Require(peakRivalKmh > 180f, $"C1 AI too slow peak={peakRivalKmh}");
+                Require(rC1.TotalProgressMeters > 850f, $"C1 AI stalled dist={rC1.TotalProgressMeters}");
+                Require(wallRatio < 0.25f, $"C1 AI hugged wall ratio={wallRatio:P1}");
+
+                Debug.Log($"[WGMT-DRIVE-TEST] PASSED ALL 5 SCENARIOS! Wangan={car.SpeedKmh:0.0}km/h(G{car.CurrentGear}) C1Peak={peakRivalKmh:0.0}km/h Dist={rC1.TotalProgressMeters:0.0}m Wall={wallRatio:P1}");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(host);
+            }
+        }
+
+        private static ArcadeVehiclePhysics CreateTestCar(
+            Transform parent,
+            string objName,
+            CarSpecEntry spec,
+            HighwaySpline spline,
+            float dist,
+            float lat)
+        {
+            GameObject go = new GameObject(objName);
+            go.transform.SetParent(parent, false);
+            ArcadeVehiclePhysics phys = go.AddComponent<ArcadeVehiclePhysics>();
+            var awake = typeof(ArcadeVehiclePhysics).GetMethod("Awake", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            awake?.Invoke(phys, null);
+            phys.Configure(spec, TuningTier.WanganMax840, TransmissionMode.Automatic, null, spline, dist, lat);
+            return phys;
+        }
+
+        private static void StepFrames(ArcadeVehiclePhysics car, int frames, float dt)
+        {
+            for (int i = 0; i < frames; i++)
+            {
+                car.SimulateFrame(dt);
+            }
+        }
+
+        private static void Require(bool cond, string message)
+        {
+            if (!cond)
+            {
+                throw new Exception($"[WGMT-DRIVE-TEST] FAIL: {message}");
             }
         }
     }

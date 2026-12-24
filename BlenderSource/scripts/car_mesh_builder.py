@@ -756,25 +756,12 @@ def _build_details_bmesh(
             # Lower window belt chrome/black weatherstrip molding
             _add_box(bm, (sx * (hw * 0.88), b_y, bp["belt_height"] + 0.015), (0.032, (bp["cabin_rear"] - bp["cabin_front"]) * 0.78, 0.022), mat_idx["trim"], bevel=0.006)
 
-    # v3: pane trim frames (windshield header, C-pillar, roof rails)
-    # and A/B-pillar trim are placed just outside the glass edges.
-    if not bp.get("open_top"):
+    # v3: gullwing upper-door glass band only (removed floating roof/C-pillar/header sticks)
+    if not bp.get("open_top") and bp.get("gullwing"):
         for sx in (-1.0, 1.0):
-            _add_box(bm, (sx * hw * 0.86, bp["cabin_roof_front"] + 0.02, bp["roof_height"] + 0.006), (0.05, 0.06, 0.022), mat_idx["trim"], bevel=0.005)
-            _add_box(bm, (sx * hw * 0.86, bp["cabin_roof_rear"] - 0.02, bp["roof_height"] + 0.006), (0.05, 0.06, 0.022), mat_idx["trim"], bevel=0.005)
-            # C-pillar trim strip following the rear glass slope.
-            cy = (bp["cabin_roof_rear"] + bp["cabin_rear"]) * 0.5
-            cpx = _ray_side(body_shell, sx, cy, bp["belt_height"] + (bp["roof_height"] - bp["belt_height"]) * 0.55, sx * hw * 0.84)
-            _add_box(bm, (cpx + sx * 0.002, cy, bp["belt_height"] + (bp["roof_height"] - bp["belt_height"]) * 0.55), (0.032, 0.09, (bp["roof_height"] - bp["belt_height"]) * 0.86), mat_idx["trim"], rot_xyz=(0.35, 0.0, 0.0), bevel=0.006)
-            # DMC-12 gullwing: glazed upper-door band rising above beltline.
-            if bp.get("gullwing"):
-                gx = _ray_side(body_shell, sx, bp["cabin_roof_front"] + 0.08, bp["belt_height"] + 0.09, sx * hw)
-                _add_box(bm, (gx + sx * 0.004, bp["cabin_roof_front"] + 0.08, bp["belt_height"] + 0.10), (0.020, 0.20, 0.19), mat_idx["glass"], rot_xyz=(0.12, 0.0, 0.0), bevel=0.008)
-                _add_box(bm, (gx + sx * 0.004, bp["cabin_roof_front"] + 0.30, bp["belt_height"] + 0.10), (0.020, 0.20, 0.19), mat_idx["glass"], rot_xyz=(0.12, 0.0, 0.0), bevel=0.008)
-            # (No top rail: a long bar along the glass edge reads as a
-            # stick through the roof in side views.)
-        # Windshield header trim.
-        _add_box(bm, (0.0, bp["cabin_roof_front"] + 0.015, bp["roof_height"] + 0.008), (bp["width"] * 0.72, 0.055, 0.024), mat_idx["trim"], rot_xyz=(0.18, 0.0, 0.0), bevel=0.005)
+            gx = _ray_side(body_shell, sx, bp["cabin_roof_front"] + 0.08, bp["belt_height"] + 0.09, sx * hw)
+            _add_box(bm, (gx + sx * 0.004, bp["cabin_roof_front"] + 0.08, bp["belt_height"] + 0.10), (0.020, 0.20, 0.19), mat_idx["glass"], rot_xyz=(0.12, 0.0, 0.0), bevel=0.008)
+            _add_box(bm, (gx + sx * 0.004, bp["cabin_roof_front"] + 0.30, bp["belt_height"] + 0.10), (0.020, 0.20, 0.19), mat_idx["glass"], rot_xyz=(0.12, 0.0, 0.0), bevel=0.008)
 
     # v3: door / hood / trunk shutlines from blueprint positions.
     dsy = bp.get("door_shutline_y")
@@ -797,12 +784,7 @@ def _build_details_bmesh(
             _add_box(bm, (hx + sx * 0.008, 0.18, bp["belt_height"] - 0.11), (0.018, 0.120, 0.018), mat_idx["primary"], bevel=0.005)
             _add_box(bm, (sx * (hw + 0.012), (f_axle + r_axle) * 0.5, gc + 0.032), (0.065, (r_axle - f_axle) - wr * 2.1, 0.048), mat_idx["trim"], bevel=0.010)
 
-    hs_y = bp.get("hood_shutline_y")
-    if hs_y is not None:
-        hz, pitch = _ray_top(body_shell, 0.0, hs_y, bp["nose_height"] + 0.15)
-        _add_box(bm, (0.0, hs_y, hz + 0.006), (bp["width"] * 0.80, 0.014, 0.012), mat_idx["trim"], rot_xyz=(pitch, 0.0, 0.0), bevel=0.002)
-        tz, tpitch = _ray_top(body_shell, 0.0, bp["cabin_rear"] + 0.04, bp["tail_height"] + 0.05)
-        _add_box(bm, (0.0, bp["cabin_rear"] + 0.04, tz + 0.006), (bp["width"] * 0.78, 0.014, 0.012), mat_idx["trim"], rot_xyz=(tpitch, 0.0, 0.0), bevel=0.002)
+    # (Removed floating straight hood/trunk shutline sticks that projected past curved surfaces.)
 
     # v3: windshield wipers conforming to windshield pitch.
     wy_base = bp["cabin_front"] + 0.06

@@ -11,11 +11,14 @@ namespace KanoAyuWGMT.Vehicle
         public float Distance;
         public float LateralOffset;
         public float SpeedMs;
+        public bool IsTruck;
+        public bool IsActive => Transform != null;
     }
 
     public class TrafficSpawner : MonoBehaviour
     {
         public static TrafficSpawner Instance { get; private set; }
+        public IReadOnlyList<TrafficCarState> Cars => _cars;
 
         private readonly List<TrafficCarState> _cars = new List<TrafficCarState>();
         private HighwaySpline _spline;
@@ -67,7 +70,8 @@ namespace KanoAyuWGMT.Vehicle
                     Transform = go.transform,
                     Distance = dist,
                     LateralOffset = lat,
-                    SpeedMs = useTruck ? 22.0f : 27.5f
+                    SpeedMs = useTruck ? 22.0f : 27.5f,
+                    IsTruck = useTruck
                 });
             }
         }
@@ -75,21 +79,21 @@ namespace KanoAyuWGMT.Vehicle
         public void ClearTraffic()
         {
             _cars.Clear();
+
             if (_root != null)
             {
-                Destroy(_root);
+                if (Application.isPlaying) Destroy(_root);
+                else DestroyImmediate(_root);
                 _root = null;
             }
         }
 
-        private void Update()
+        public void TickTraffic(float dt)
         {
-            if (_spline == null || _cars.Count == 0)
+            if (_spline == null || _cars.Count == 0 || dt <= 0f)
             {
                 return;
             }
-
-            float dt = Time.deltaTime;
 
             for (int i = 0; i < _cars.Count; i++)
             {

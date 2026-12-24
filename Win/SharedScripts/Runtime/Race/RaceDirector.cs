@@ -195,13 +195,13 @@ namespace KanoAyuWGMT.Race
 
             ActivePlayerCarSpec = GameDataCatalog.GetCar(playerCarId);
             PlayerVehicle = SpawnPhysicsCar(ActivePlayerCarSpec, playerColor, tier, trans, spline, 0f, -2.6f, "PlayerCar");
-            PlayerVehicle.ControlsEnabled = false;
+            ZeroInputs(PlayerVehicle);
 
             if (!string.IsNullOrEmpty(rivalCarId))
             {
                 ActiveRivalCarSpec = GameDataCatalog.GetCar(rivalCarId);
                 RivalVehicle = SpawnPhysicsCar(ActiveRivalCarSpec, rivalColor, tier, TransmissionMode.Automatic, spline, 8f, 2.6f, "RivalCar");
-                RivalVehicle.ControlsEnabled = false;
+                ZeroInputs(RivalVehicle);
                 RivalAIDriver ai = RivalVehicle.gameObject.AddComponent<RivalAIDriver>();
                 ai.Initialize(RivalVehicle, PlayerVehicle, spline, diff, 2.4f);
             }
@@ -257,6 +257,9 @@ namespace KanoAyuWGMT.Race
             if (Phase == RacePhase.Countdown)
             {
                 UpdateCountdown();
+                PlayerVehicle?.SimulateFrame(Time.deltaTime);
+                RivalVehicle?.SimulateFrame(Time.deltaTime);
+                TrafficSpawner.Instance?.TickTraffic(Time.deltaTime);
                 AudioDirector.Instance?.UpdateVehicleAudio(PlayerVehicle, Time.deltaTime);
                 return;
             }
@@ -268,6 +271,11 @@ namespace KanoAyuWGMT.Race
             }
 
             FeedPlayerInputs();
+            RivalVehicle?.GetComponent<RivalAIDriver>()?.TickAI(Time.deltaTime);
+            PlayerVehicle?.SimulateFrame(Time.deltaTime);
+            RivalVehicle?.SimulateFrame(Time.deltaTime);
+            TrafficSpawner.Instance?.TickTraffic(Time.deltaTime);
+
             ElapsedTime += Time.deltaTime;
             RemainingMeters = Mathf.Max(0f, _courseRaceLen - PlayerVehicle.TotalProgressMeters);
             TrackSectors();
@@ -280,8 +288,30 @@ namespace KanoAyuWGMT.Race
             }
         }
 
+        private static void ZeroInputs(ArcadeVehiclePhysics car)
+        {
+            if (car == null)
+            {
+                return;
+            }
+
+            car.ThrottleInput = 0f;
+            car.BrakeInput = 0f;
+            car.SteerInput = 0f;
+            car.HandbrakeInput = false;
+            car.FlashInput = false;
+            car.ControlsEnabled = false;
+        }
+
+        private void HoldCountdown()
+        {
+            ZeroInputs(PlayerVehicle);
+            ZeroInputs(RivalVehicle);
+        }
+
         private void UpdateCountdown()
         {
+            HoldCountdown();
             CountdownTimer -= Time.deltaTime;
             int ceil = Mathf.CeilToInt(CountdownTimer);
 
@@ -295,6 +325,8 @@ namespace KanoAyuWGMT.Race
             {
                 Phase = RacePhase.Active;
                 AudioDirector.Instance?.PlaySfx("Race_Go", 1.0f);
+                ZeroInputs(PlayerVehicle);
+                ZeroInputs(RivalVehicle);
                 if (PlayerVehicle != null) PlayerVehicle.ControlsEnabled = true;
                 if (RivalVehicle != null) RivalVehicle.ControlsEnabled = true;
             }
@@ -382,8 +414,8 @@ namespace KanoAyuWGMT.Race
             Phase = RacePhase.Finished;
             Sector3Time = ElapsedTime;
 
-            if (PlayerVehicle != null) PlayerVehicle.ControlsEnabled = false;
-            if (RivalVehicle != null) RivalVehicle.ControlsEnabled = false;
+            ZeroInputs(PlayerVehicle);
+            ZeroInputs(RivalVehicle);
 
             if (ActiveMode == GameModeType.TimeAttack)
             {

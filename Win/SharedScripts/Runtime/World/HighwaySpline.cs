@@ -32,6 +32,7 @@ namespace KanoAyuWGMT.World
         public float BankAngleDeg;
         public float Distance;
         public float Curvature;
+        public float SignedCurvature;
         public bool IsTunnel;
         public bool IsBridge;
     }
@@ -98,7 +99,9 @@ namespace KanoAyuWGMT.World
 
                 Vector3 fPrev = (curr - prev).normalized;
                 Vector3 fNext = (next - curr).normalized;
-                float curv = Vector3.Angle(fPrev, fNext) / Mathf.Max(0.5f, Vector3.Distance(prev, next));
+                float stepDist = Mathf.Max(0.5f, Vector3.Distance(prev, next));
+                float curv = Vector3.Angle(fPrev, fNext) / stepDist;
+                float signedCurv = Vector3.SignedAngle(fPrev, fNext, Vector3.up) / stepDist;
 
                 _samples.Add(new SplineSample
                 {
@@ -110,6 +113,7 @@ namespace KanoAyuWGMT.World
                     BankAngleDeg = rawBank[i],
                     Distance = dist,
                     Curvature = curv,
+                    SignedCurvature = signedCurv,
                     IsTunnel = rawTunnel[i],
                     IsBridge = rawBridge[i]
                 });
@@ -143,13 +147,14 @@ namespace KanoAyuWGMT.World
             float segLen = b.Distance > a.Distance ? (b.Distance - a.Distance) : (TotalLength - a.Distance);
             float t = segLen > 0.001f ? Mathf.Clamp01((wrapped - a.Distance) / segLen) : 0.0f;
 
+            Vector3 pos = HermitePos(a.Position, a.Forward * segLen, b.Position, b.Forward * segLen, t);
             Vector3 fwd = Vector3.Slerp(a.Forward, b.Forward, t).normalized;
             Vector3 up = Vector3.Slerp(a.Up, b.Up, t).normalized;
             Vector3 right = Vector3.Cross(up, fwd).normalized;
 
             return new SplineSample
             {
-                Position = Vector3.Lerp(a.Position, b.Position, t),
+                Position = pos,
                 Forward = fwd,
                 Right = right,
                 Up = up,
@@ -157,12 +162,18 @@ namespace KanoAyuWGMT.World
                 BankAngleDeg = Mathf.Lerp(a.BankAngleDeg, b.BankAngleDeg, t),
                 Distance = wrapped,
                 Curvature = Mathf.Lerp(a.Curvature, b.Curvature, t),
+                SignedCurvature = Mathf.Lerp(a.SignedCurvature, b.SignedCurvature, t),
                 IsTunnel = a.IsTunnel,
                 IsBridge = a.IsBridge
             };
         }
 
         public float ProjectWorldPos(Vector3 worldPos, float hintDistance, out float lateralOffset)
+        {
+            return ProjectWorldPos(worldPos, hintDistance, out lateralOffset, out _);
+        }
+
+        public float ProjectWorldPos(Vector3 worldPos, float hintDistance, out float lateralOffset, out float alongOffset)
         {
             int count = _samples.Count;
             int bestIdx = 0;
@@ -203,9 +214,9 @@ namespace KanoAyuWGMT.World
 
             SplineSample best = _samples[bestIdx];
             Vector3 delta = worldPos - best.Position;
-            float along = Vector3.Dot(delta, best.Forward);
+            alongOffset = Vector3.Dot(delta, best.Forward);
             lateralOffset = Vector3.Dot(delta, best.Right);
-            return WrapDistance(best.Distance + along);
+            return WrapDistance(best.Distance + alongOffset);
         }
 
         public float WrapDistance(float dist)
@@ -223,6 +234,17 @@ namespace KanoAyuWGMT.World
         {
             float ratio = Mathf.Clamp01(distance / Mathf.Max(1.0f, TotalLength));
             return Mathf.Clamp(Mathf.RoundToInt(ratio * (_samples.Count - 1)), 0, _samples.Count - 1);
+        }
+
+        private static Vector3 HermitePos(Vector3 p0, Vector3 m0, Vector3 p1, Vector3 m1, float t)
+        {
+            float t2 = t * t;
+            float t3 = t2 * t;
+            float h00 = 2f * t3 - 3f * t2 + 1f;
+            float h10 = t3 - 2f * t2 + t;
+            float h01 = -2f * t3 + 3f * t2;
+            float h11 = t3 - t2;
+            return h00 * p0 + h10 * m0 + h01 * p1 + h11 * m1;
         }
 
         private static Vector3 CatmullRom(Vector3 p0, Vector3 p1, Vector3 p2, Vector3 p3, float t)

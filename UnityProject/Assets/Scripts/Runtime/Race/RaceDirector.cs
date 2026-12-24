@@ -257,6 +257,9 @@ namespace KanoAyuWGMT.Race
             if (Phase == RacePhase.Countdown)
             {
                 UpdateCountdown();
+                PlayerVehicle?.SimulateFrame(Time.deltaTime);
+                RivalVehicle?.SimulateFrame(Time.deltaTime);
+                TrafficSpawner.Instance?.TickTraffic(Time.deltaTime);
                 AudioDirector.Instance?.UpdateVehicleAudio(PlayerVehicle, Time.deltaTime);
                 return;
             }
@@ -268,6 +271,11 @@ namespace KanoAyuWGMT.Race
             }
 
             FeedPlayerInputs();
+            RivalVehicle?.GetComponent<RivalAIDriver>()?.TickAI(Time.deltaTime);
+            PlayerVehicle?.SimulateFrame(Time.deltaTime);
+            RivalVehicle?.SimulateFrame(Time.deltaTime);
+            TrafficSpawner.Instance?.TickTraffic(Time.deltaTime);
+
             ElapsedTime += Time.deltaTime;
             RemainingMeters = Mathf.Max(0f, _courseRaceLen - PlayerVehicle.TotalProgressMeters);
             TrackSectors();

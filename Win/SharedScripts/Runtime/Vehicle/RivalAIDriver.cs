@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using KanoAyuWGMT.Core;
 using KanoAyuWGMT.World;
@@ -25,64 +26,106 @@ namespace KanoAyuWGMT.Vehicle
             _spline = spline;
             _difficulty = difficulty;
             _preferredLane = initialLaneOffset;
-            _laneTimer = 3.5f;
+            _laneTimer = 3.2f;
         }
 
-        private void FixedUpdate()
+        public void TickAI(float dt)
         {
-            if (_car == null || _spline == null || !_car.ControlsEnabled)
+            if (_car == null || _spline == null)
             {
                 return;
             }
 
-            _laneTimer -= Time.fixedDeltaTime;
-
-            if (_laneTimer <= 0f)
+            if (!_car.ControlsEnabled)
             {
-                _laneTimer = Random.Range(2.6f, 5.2f);
-                SplineSample curr = _spline.SampleAtDistance(_car.SplineDistance);
-                float half = curr.RoadWidth * 0.30f;
-                _preferredLane = Random.Range(-half, half);
+                _car.ThrottleInput = 0f;
+                _car.BrakeInput = 0f;
+                _car.SteerInput = 0f;
+                _car.HandbrakeInput = false;
+                _car.FlashInput = false;
+                return;
             }
 
-            // Look ahead along expressway spline and steer smoothly toward target racing line
-            float lookAhead = Mathf.Lerp(22f, 52f, Mathf.Clamp01(_car.SpeedKmh / 320f));
-            SplineSample ahead = _spline.SampleAtDistance(_car.SplineDistance + lookAhead);
-            Vector3 targetPoint = ahead.Position + ahead.Right * _preferredLane;
-            Vector3 toTarget = (targetPoint - _car.transform.position).normalized;
-            float signedAngle = Vector3.SignedAngle(_car.transform.forward, toTarget, Vector3.up);
+            UpdateTargetLane(dt);
 
-            _car.SteerInput = Mathf.Clamp(signedAngle / 24.0f, -1f, 1f);
+            // Direct PD controller on Frenet road coordinates (immune to sign flips)
+            float latErr = _preferredLane - _car.LateralOffset;
+            _car.SteerInput = Mathf.Clamp(latErr * 0.45f - _car.YawOffsetDeg * 0.055f, -1f, 1f);
 
-            // Competitive WMMT-style pacing so highway battles stay dramatic and close
-            float pace = _difficulty == DifficultyLevel.Legend ? 0.99f : (_difficulty == DifficultyLevel.Street ? 0.91f : 0.80f);
+            float pace = _difficulty == DifficultyLevel.Legend ? 0.99f : (_difficulty == DifficultyLevel.Street ? 0.92f : 0.82f);
             float throttle = pace;
 
             if (_targetPlayer != null)
             {
                 float gap = _car.TotalProgressMeters - _targetPlayer.TotalProgressMeters;
-                if (gap > 95f)
+
+                if (gap > 110f)
                 {
-                    throttle *= 0.72f;
+                    throttle *= 0.78f;
                 }
                 else if (gap < -65f)
                 {
-                    throttle = Mathf.Min(1.0f, pace + 0.16f);
+                    throttle = Mathf.Min(1.0f, pace + 0.14f);
                 }
             }
 
-            if (ahead.Curvature > 0.085f && _car.SpeedKmh > 210f)
+            SplineSample ahead = _spline.SampleAtDistance(_car.SplineDistance + 42f);
+
+            if (Mathf.Abs(ahead.SignedCurvature) > 0.65f && _car.SpeedKmh > 205f)
             {
                 _car.ThrottleInput = 0.25f;
-                _car.BrakeInput = 0.45f;
+                _car.BrakeInput = 0.35f;
             }
             else
             {
                 _car.ThrottleInput = throttle;
-                _car.BrakeInput = 0.0f;
+                _car.BrakeInput = 0f;
             }
 
+            _car.HandbrakeInput = false;
             _car.FlashInput = _targetPlayer != null && Mathf.Abs(_car.TotalProgressMeters - _targetPlayer.TotalProgressMeters) < 12f;
+        }
+
+        private void UpdateTargetLane(float dt)
+        {
+            _laneTimer -= dt;
+            SplineSample curr = _spline.SampleAtDistance(_car.SplineDistance);
+            float maxLane = curr.RoadWidth * 0.30f;
+
+            if (_laneTimer <= 0f)
+            {
+                _laneTimer = Random.Range(2.8f, 5.4f);
+                _preferredLane = Random.Range(-maxLane, maxLane);
+            }
+
+            // Look ahead and dodge traffic cars smoothly
+            if (TrafficSpawner.Instance == null)
+            {
+                return;
+            }
+
+            IReadOnlyList<TrafficCarState> cars = TrafficSpawner.Instance.Cars;
+
+            for (int i = 0; i < cars.Count; i++)
+            {
+                TrafficCarState c = cars[i];
+                if (!c.IsActive)
+                {
+                    continue;
+                }
+
+                float aheadDist = c.Distance - _car.SplineDistance;
+                if (aheadDist < -_spline.TotalLength * 0.5f) aheadDist += _spline.TotalLength;
+                if (aheadDist > _spline.TotalLength * 0.5f) aheadDist -= _spline.TotalLength;
+
+                if (aheadDist > 0f && aheadDist < 65f && Mathf.Abs(c.LateralOffset - _preferredLane) < 2.1f)
+                {
+                    float dodgeDir = c.LateralOffset >= 0f ? -1f : 1f;
+                    _preferredLane = Mathf.Clamp(c.LateralOffset + dodgeDir * 3.1f, -maxLane, maxLane);
+                    _laneTimer = 1.6f;
+                    return;
+                }
+            }
         }
     }
 }

@@ -18,10 +18,16 @@ namespace KanoAyuWGMT.World
         private Material _tunnelRoofMat;
         private Material _bayWaterMat;
         private Material _skylineMat;
+        private readonly List<Light> _rollingLights = new List<Light>();
 
         private void Awake()
         {
             Instance = this;
+        }
+
+        private void Update()
+        {
+            UpdateRollingLights();
         }
 
         public void BuildCourse(CourseId courseId)
@@ -38,10 +44,12 @@ namespace KanoAyuWGMT.World
             BuildRoadAndBarrierMeshes();
             PlaceHighwayProps();
             PlaceLandmarksAndSkyline(courseId);
+            CreateRollingLights();
         }
 
         public void ClearWorld()
         {
+            _rollingLights.Clear();
             if (_worldRoot != null)
             {
                 if (Application.isPlaying) Destroy(_worldRoot);
@@ -52,106 +60,156 @@ namespace KanoAyuWGMT.World
 
         private void EnsureMaterials()
         {
-            Shader urpLit = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
-            Shader unlit = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Color");
+            Material tplLit = Resources.Load<Material>("Materials/Template_URP_Lit");
+            Material tplNorm = Resources.Load<Material>("Materials/Template_URP_Lit_Normal") ?? tplLit;
+            Material tplEm = Resources.Load<Material>("Materials/Template_URP_Lit_Emissive") ?? tplLit;
+            Material tplUnlit = Resources.Load<Material>("Materials/Template_URP_Unlit") ?? tplLit;
 
-            if (_asphaltMat == null)
+            if (_asphaltMat == null && tplNorm != null)
             {
-                _asphaltMat = new Material(urpLit);
+                _asphaltMat = new Material(tplNorm);
                 Texture2D alb = Resources.Load<Texture2D>("Textures/Road_Asphalt_Albedo");
                 Texture2D nrm = Resources.Load<Texture2D>("Textures/Road_Asphalt_Normal");
 
                 if (alb != null)
                 {
                     alb.wrapMode = TextureWrapMode.Repeat;
-                    _asphaltMat.mainTexture = alb;
+                    if (_asphaltMat.HasProperty("_BaseMap")) _asphaltMat.SetTexture("_BaseMap", alb);
                 }
 
                 if (nrm != null)
                 {
                     nrm.wrapMode = TextureWrapMode.Repeat;
                     _asphaltMat.EnableKeyword("_NORMALMAP");
-                    _asphaltMat.SetTexture("_BumpMap", nrm);
-                    _asphaltMat.SetFloat("_BumpScale", 0.55f);
+                    if (_asphaltMat.HasProperty("_BumpMap")) _asphaltMat.SetTexture("_BumpMap", nrm);
+                    if (_asphaltMat.HasProperty("_BumpScale")) _asphaltMat.SetFloat("_BumpScale", 0.16f);
                 }
 
-                _asphaltMat.SetFloat("_Smoothness", 0.42f);
-                _asphaltMat.SetFloat("_Metallic", 0.08f);
-                _asphaltMat.color = new Color(0.86f, 0.89f, 0.96f);
+                if (_asphaltMat.HasProperty("_Smoothness")) _asphaltMat.SetFloat("_Smoothness", 0.68f);
+                if (_asphaltMat.HasProperty("_Metallic")) _asphaltMat.SetFloat("_Metallic", 0.08f);
+                if (_asphaltMat.HasProperty("_BaseColor")) _asphaltMat.SetColor("_BaseColor", new Color(0.75f, 0.78f, 0.86f));
             }
 
-            if (_barrierMat == null)
+            if (_barrierMat == null && tplLit != null)
             {
-                _barrierMat = new Material(urpLit);
+                _barrierMat = new Material(tplLit);
                 Texture2D barb = Resources.Load<Texture2D>("Textures/Barrier_Concrete_Albedo");
-
                 if (barb != null)
                 {
                     barb.wrapMode = TextureWrapMode.Repeat;
-                    _barrierMat.mainTexture = barb;
+                    if (_barrierMat.HasProperty("_BaseMap")) _barrierMat.SetTexture("_BaseMap", barb);
                 }
-
-                _barrierMat.SetFloat("_Smoothness", 0.22f);
+                if (_barrierMat.HasProperty("_Smoothness")) _barrierMat.SetFloat("_Smoothness", 0.25f);
             }
 
-            if (_catEyeMat == null)
+            if (_catEyeMat == null && tplUnlit != null)
             {
-                _catEyeMat = new Material(unlit);
-                _catEyeMat.color = new Color(1.0f, 0.72f, 0.16f);
+                _catEyeMat = new Material(tplUnlit);
+                if (_catEyeMat.HasProperty("_BaseColor")) _catEyeMat.SetColor("_BaseColor", new Color(1.0f, 0.72f, 0.16f));
             }
 
-            if (_tunnelRoofMat == null)
+            if (_tunnelRoofMat == null && tplLit != null)
             {
-                _tunnelRoofMat = new Material(urpLit);
-                _tunnelRoofMat.color = new Color(0.18f, 0.19f, 0.22f);
-                _tunnelRoofMat.SetFloat("_Smoothness", 0.15f);
+                _tunnelRoofMat = new Material(tplLit);
+                if (_tunnelRoofMat.HasProperty("_BaseColor")) _tunnelRoofMat.SetColor("_BaseColor", new Color(0.18f, 0.19f, 0.22f));
+                if (_tunnelRoofMat.HasProperty("_Smoothness")) _tunnelRoofMat.SetFloat("_Smoothness", 0.18f);
             }
 
-            if (_bayWaterMat == null)
+            if (_bayWaterMat == null && tplLit != null)
             {
-                _bayWaterMat = new Material(urpLit);
-                _bayWaterMat.color = new Color(0.008f, 0.014f, 0.032f);
-                _bayWaterMat.SetFloat("_Metallic", 0.25f);
-                _bayWaterMat.SetFloat("_Smoothness", 0.45f);
+                _bayWaterMat = new Material(tplLit);
+                if (_bayWaterMat.HasProperty("_BaseColor")) _bayWaterMat.SetColor("_BaseColor", new Color(0.008f, 0.015f, 0.034f));
+                if (_bayWaterMat.HasProperty("_Metallic")) _bayWaterMat.SetFloat("_Metallic", 0.35f);
+                if (_bayWaterMat.HasProperty("_Smoothness")) _bayWaterMat.SetFloat("_Smoothness", 0.88f);
             }
 
-            if (_skylineMat == null)
+            if (_skylineMat == null && tplEm != null)
             {
-                _skylineMat = new Material(urpLit);
+                _skylineMat = new Material(tplEm);
                 Texture2D wa = Resources.Load<Texture2D>("Textures/Skyscraper_Windows_Albedo");
                 Texture2D we = Resources.Load<Texture2D>("Textures/Skyscraper_Windows_Emission");
-
-                if (wa != null)
-                {
-                    _skylineMat.mainTexture = wa;
-                }
-
+                if (wa != null && _skylineMat.HasProperty("_BaseMap")) _skylineMat.SetTexture("_BaseMap", wa);
                 if (we != null)
                 {
                     _skylineMat.EnableKeyword("_EMISSION");
-                    _skylineMat.SetTexture("_EmissionMap", we);
-                    _skylineMat.SetColor("_EmissionColor", Color.white * 1.4f);
+                    if (_skylineMat.HasProperty("_EmissionMap")) _skylineMat.SetTexture("_EmissionMap", we);
+                    if (_skylineMat.HasProperty("_EmissionColor")) _skylineMat.SetColor("_EmissionColor", Color.white * 1.45f);
                 }
             }
         }
 
         private void BuildNightBackdrop(CourseId courseId)
         {
-            // Reflective Tokyo Bay water / dark ground plane beneath elevated expressway
+            Material sky = Resources.Load<Material>("Materials/NightTokyo_Skybox");
+            Cubemap cube = Resources.Load<Cubemap>("Materials/NightTokyo_Cubemap");
+            if (sky != null) RenderSettings.skybox = sky;
+            if (cube != null)
+            {
+                RenderSettings.defaultReflectionMode = UnityEngine.Rendering.DefaultReflectionMode.Custom;
+                RenderSettings.customReflectionTexture = cube;
+                RenderSettings.reflectionIntensity = 0.92f;
+            }
+
             GameObject sea = GameObject.CreatePrimitive(PrimitiveType.Plane);
             sea.name = "TokyoBayPlane";
             sea.transform.SetParent(_worldRoot.transform, false);
             sea.transform.position = new Vector3(500f, -0.5f, courseId == CourseId.WanganBayshore ? 1050f : 220f);
             sea.transform.localScale = new Vector3(520f, 1f, 520f);
-            sea.GetComponent<Renderer>().sharedMaterial = _bayWaterMat;
+            if (_bayWaterMat != null) sea.GetComponent<Renderer>().sharedMaterial = _bayWaterMat;
             if (Application.isPlaying) Destroy(sea.GetComponent<Collider>());
             else DestroyImmediate(sea.GetComponent<Collider>());
 
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.ExponentialSquared;
-            RenderSettings.fogColor = new Color(0.010f, 0.016f, 0.038f);
-            RenderSettings.fogDensity = courseId == CourseId.WanganBayshore ? 0.0012f : 0.0016f;
-            RenderSettings.ambientLight = new Color(0.16f, 0.20f, 0.32f);
+            RenderSettings.fogColor = new Color(0.007f, 0.012f, 0.028f);
+            RenderSettings.fogDensity = courseId == CourseId.WanganBayshore ? 0.0010f : 0.0014f;
+            RenderSettings.ambientLight = new Color(0.055f, 0.075f, 0.125f);
+        }
+
+        private void CreateRollingLights()
+        {
+            _rollingLights.Clear();
+            Transform pool = new GameObject("RollingStreetlightPool").transform;
+            pool.SetParent(_worldRoot.transform, false);
+
+            for (int i = 0; i < 8; i++)
+            {
+                GameObject lo = new GameObject($"StreetPool_{i}");
+                lo.transform.SetParent(pool, false);
+                Light lt = lo.AddComponent<Light>();
+                lt.type = LightType.Point;
+                lt.intensity = 42f;
+                lt.range = 38f;
+                lt.color = new Color(1.0f, 0.78f, 0.44f);
+                _rollingLights.Add(lt);
+            }
+
+            UpdateRollingLights();
+        }
+
+        public void UpdateRollingLights()
+        {
+            if (ActiveSpline == null || _rollingLights.Count == 0)
+            {
+                return;
+            }
+
+            Camera cam = Camera.main;
+            Vector3 refPos = cam != null ? cam.transform.position : Vector3.zero;
+            float baseDist = ActiveSpline.ProjectWorldPos(refPos, -1f, out _);
+            float snapped = Mathf.Floor(baseDist / 38f) * 38f;
+
+            for (int i = 0; i < _rollingLights.Count; i++)
+            {
+                Light lt = _rollingLights[i];
+                if (lt == null) continue;
+                float d = snapped + (i - 1) * 38f;
+                SplineSample s = ActiveSpline.SampleAtDistance(d);
+                lt.transform.position = s.Position + s.Up * 8.2f;
+                lt.color = s.IsBridge
+                    ? new Color(0.76f, 0.90f, 1.0f)
+                    : (s.IsTunnel ? new Color(1.0f, 0.68f, 0.24f) : new Color(1.0f, 0.80f, 0.46f));
+            }
         }
 
         private void BuildRoadAndBarrierMeshes()
@@ -408,9 +466,17 @@ namespace KanoAyuWGMT.World
 
             if (crane != null && courseId == CourseId.WanganBayshore)
             {
-                for (int i = 0; i < 6; i++)
+                for (float d = 320f; d < ActiveSpline.TotalLength; d += 320f)
                 {
-                    Instantiate(crane, new Vector3(-130f, 0f, 160f + i * 185f), Quaternion.Euler(0f, 90f, 0f), city);
+                    SplineSample cs = ActiveSpline.SampleAtDistance(d);
+                    if (cs.IsTunnel || cs.IsBridge)
+                    {
+                        continue;
+                    }
+
+                    Vector3 cranePos = cs.Position + cs.Right * 185f;
+                    cranePos.y = 0f;
+                    Instantiate(crane, cranePos, Quaternion.LookRotation(-cs.Right, Vector3.up), city);
                 }
             }
 

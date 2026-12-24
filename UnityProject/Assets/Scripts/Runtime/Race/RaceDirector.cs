@@ -460,20 +460,92 @@ namespace KanoAyuWGMT.Race
             _garageStage = new GameObject("MidnightGarageStage");
             _garageStage.transform.position = new Vector3(0f, -200f, 0f);
 
-            GameObject floor = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            floor.transform.SetParent(_garageStage.transform, false);
-            floor.transform.localPosition = new Vector3(0f, -0.1f, 0f);
-            floor.transform.localScale = new Vector3(11f, 0.1f, 11f);
-            Shader lit = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
-            Material fm = new Material(lit) { color = new Color(0.015f, 0.022f, 0.045f) };
-            fm.SetFloat("_Smoothness", 0.58f);
-            fm.SetFloat("_Metallic", 0.25f);
-            floor.GetComponent<Renderer>().sharedMaterial = fm;
-            Destroy(floor.GetComponent<Collider>());
+            Material tplLit = Resources.Load<Material>("Materials/Template_URP_Lit");
+            Material tplEm = Resources.Load<Material>("Materials/Template_URP_Lit_Emissive") ?? tplLit;
 
-            AddGarageLight("GarageKey", new Vector3(4.5f, 5.2f, 5.5f), new Color(0.95f, 0.97f, 1.0f), 110f);
-            AddGarageLight("GarageCyan", new Vector3(-5.2f, 3.4f, 2.0f), new Color(0.25f, 0.76f, 1.0f), 85f);
-            AddGarageLight("GarageAmber", new Vector3(0.0f, 3.6f, -5.8f), new Color(1.0f, 0.56f, 0.24f), 85f);
+            // Smooth polished dark concrete showroom floor (no bumpy road normal)
+            GameObject floor = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            floor.name = "ShowroomFloor";
+            floor.transform.SetParent(_garageStage.transform, false);
+            floor.transform.localPosition = new Vector3(0f, -0.10f, 0f);
+            floor.transform.localScale = new Vector3(26f, 0.2f, 26f);
+            if (tplLit != null)
+            {
+                Material fm = new Material(tplLit);
+                if (fm.HasProperty("_BaseColor")) fm.SetColor("_BaseColor", new Color(0.022f, 0.028f, 0.044f));
+                if (fm.HasProperty("_Smoothness")) fm.SetFloat("_Smoothness", 0.78f);
+                if (fm.HasProperty("_Metallic")) fm.SetFloat("_Metallic", 0.32f);
+                floor.GetComponent<Renderer>().sharedMaterial = fm;
+            }
+            SafeDestroy(floor.GetComponent<Collider>());
+
+            // Dark architectural backdrop walls enclosing the midnight underground bay
+            Material wallMat = null;
+            if (tplLit != null)
+            {
+                wallMat = new Material(tplLit);
+                if (wallMat.HasProperty("_BaseColor")) wallMat.SetColor("_BaseColor", new Color(0.018f, 0.024f, 0.038f));
+                if (wallMat.HasProperty("_Smoothness")) wallMat.SetFloat("_Smoothness", 0.28f);
+                if (wallMat.HasProperty("_Metallic")) wallMat.SetFloat("_Metallic", 0.15f);
+            }
+
+            AddGarageBox("BackWall", new Vector3(0f, 4.0f, -9.5f), new Vector3(26f, 8.2f, 0.6f), wallMat);
+            AddGarageBox("LeftWall", new Vector3(-12.5f, 4.0f, 0f), new Vector3(0.6f, 8.2f, 26f), wallMat);
+            AddGarageBox("RightWall", new Vector3(12.5f, 4.0f, 0f), new Vector3(0.6f, 8.2f, 26f), wallMat);
+            AddGarageBox("CeilingDeck", new Vector3(0f, 7.6f, 0f), new Vector3(26f, 0.5f, 26f), wallMat);
+
+            // Concrete showroom pillars flanking the hero bay
+            foreach (float px in new[] { -6.5f, 6.5f })
+            {
+                AddGarageBox($"Pillar_{px}", new Vector3(px, 3.8f, -6.2f), new Vector3(0.75f, 7.6f, 0.75f), wallMat);
+                AddGarageBox($"PillarFront_{px}", new Vector3(px, 3.8f, 5.2f), new Vector3(0.75f, 7.6f, 0.75f), wallMat);
+            }
+
+            // Sleek overhead cyan & warm amber showroom LED light strips
+            if (tplEm != null)
+            {
+                Material cyanLed = new Material(tplEm);
+                cyanLed.EnableKeyword("_EMISSION");
+                cyanLed.SetColor("_EmissionColor", new Color(0.22f, 0.78f, 1.0f) * 3.8f);
+                if (cyanLed.HasProperty("_BaseColor")) cyanLed.SetColor("_BaseColor", new Color(0.35f, 0.85f, 1.0f));
+
+                Material amberLed = new Material(tplEm);
+                amberLed.EnableKeyword("_EMISSION");
+                amberLed.SetColor("_EmissionColor", new Color(1.0f, 0.56f, 0.18f) * 3.2f);
+                if (amberLed.HasProperty("_BaseColor")) amberLed.SetColor("_BaseColor", new Color(1.0f, 0.68f, 0.30f));
+
+                AddGarageBox("LedBar_Center", new Vector3(0f, 4.6f, 0.0f), new Vector3(6.8f, 0.10f, 0.22f), cyanLed);
+                AddGarageBox("LedBar_BackLeft", new Vector3(-4.2f, 4.5f, -3.2f), new Vector3(0.22f, 0.10f, 5.0f), amberLed);
+                AddGarageBox("LedBar_BackRight", new Vector3(4.2f, 4.5f, -3.2f), new Vector3(0.22f, 0.10f, 5.0f), cyanLed);
+                AddGarageBox("FloorAccent_L", new Vector3(-3.2f, 0.01f, 0f), new Vector3(0.08f, 0.02f, 7.2f), cyanLed);
+                AddGarageBox("FloorAccent_R", new Vector3(3.2f, 0.01f, 0f), new Vector3(0.08f, 0.02f, 7.2f), amberLed);
+            }
+
+            Material sky = Resources.Load<Material>("Materials/NightTokyo_Skybox");
+            Cubemap cube = Resources.Load<Cubemap>("Materials/NightTokyo_Cubemap");
+            if (sky != null) RenderSettings.skybox = sky;
+            if (cube != null)
+            {
+                RenderSettings.defaultReflectionMode = UnityEngine.Rendering.DefaultReflectionMode.Custom;
+                RenderSettings.customReflectionTexture = cube;
+                RenderSettings.reflectionIntensity = 0.95f;
+            }
+            RenderSettings.ambientLight = new Color(0.055f, 0.075f, 0.125f);
+
+            AddGarageLight("GarageKey", new Vector3(3.8f, 4.2f, 4.6f), new Color(0.95f, 0.97f, 1.0f), 38f);
+            AddGarageLight("GarageCyan", new Vector3(-4.6f, 3.2f, 2.2f), new Color(0.25f, 0.78f, 1.0f), 30f);
+            AddGarageLight("GarageAmber", new Vector3(0.4f, 3.3f, -5.2f), new Color(1.0f, 0.56f, 0.24f), 28f);
+        }
+
+        private void AddGarageBox(string name, Vector3 pos, Vector3 scale, Material mat)
+        {
+            GameObject go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            go.name = name;
+            go.transform.SetParent(_garageStage.transform, false);
+            go.transform.localPosition = pos;
+            go.transform.localScale = scale;
+            if (mat != null) go.GetComponent<Renderer>().sharedMaterial = mat;
+            SafeDestroy(go.GetComponent<Collider>());
         }
 
         private void AddGarageLight(string name, Vector3 pos, Color col, float intensity)

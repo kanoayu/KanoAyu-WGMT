@@ -186,6 +186,7 @@ namespace KanoAyuWGMT.Editor
             SetProp(race, "ElapsedTime", 42.186f);
             race.TriggerCutIn("char_protagonist", "「きゃーっ！300キロ突破！視界が流れてく〜！」", 5.0f);
             PositionChaseCamera(mainCam, race.PlayerVehicle.transform, new Vector3(-0.35f, 1.90f, -5.8f), new Vector3(0.4f, 0.9f, 16f), 74f);
+            world.UpdateRollingLights();
             InvokeMethod(ui, "UpdateRaceHud");
             SaveComposited(mainCam, uiCam, ui, rt3d, rtBlack, rtWhite, "05_Race_Wangan_320kmh_HUD.png");
 
@@ -203,6 +204,7 @@ namespace KanoAyuWGMT.Editor
             SetProp(race, "ElapsedTime", 21.402f);
             race.TriggerCutIn("char_ep03", "「ふふん！私のFDの加速、追いつけるもんなら追いついて！」", 5.0f);
             PositionChaseCamera(mainCam, race.PlayerVehicle.transform, new Vector3(1.1f, 2.0f, -6.0f), new Vector3(-0.2f, 1.1f, 18f), 68f);
+            world.UpdateRollingLights();
             InvokeMethod(ui, "UpdateRaceHud");
             SaveComposited(mainCam, uiCam, ui, rt3d, rtBlack, rtWhite, "06_Race_C1_TokyoTower_Battle.png");
 
@@ -219,6 +221,7 @@ namespace KanoAyuWGMT.Editor
             SetProp(race, "ElapsedTime", 11.842f);
             SetProp(race, "ActiveCutInTimer", 0f);
             PositionChaseCamera(mainCam, race.PlayerVehicle.transform, new Vector3(0f, 1.18f, 0.45f), new Vector3(0f, 1.15f, 32f), 78f);
+            world.UpdateRollingLights();
             InvokeMethod(ui, "UpdateRaceHud");
             SaveComposited(mainCam, uiCam, ui, rt3d, rtBlack, rtWhite, "07_Race_Tollgate_BonnetView.png");
         }
@@ -261,8 +264,8 @@ namespace KanoAyuWGMT.Editor
         private static Camera SetupUiWorldSpaceCamera(Camera mainCam, ArcadeUIRoot ui)
         {
             mainCam.cullingMask = ~(1 << UiLayer);
-            mainCam.clearFlags = CameraClearFlags.SolidColor;
-            mainCam.backgroundColor = new Color(0.010f, 0.016f, 0.038f);
+            mainCam.clearFlags = CameraClearFlags.Skybox;
+            mainCam.backgroundColor = new Color(0.012f, 0.020f, 0.048f);
             mainCam.farClipPlane = 1800f;
 
             UniversalAdditionalCameraData baseData = mainCam.GetUniversalAdditionalCameraData();

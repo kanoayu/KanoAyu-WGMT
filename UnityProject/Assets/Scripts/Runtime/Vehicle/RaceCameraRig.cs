@@ -25,8 +25,8 @@ namespace KanoAyuWGMT.Vehicle
                 TargetCamera = gameObject.AddComponent<Camera>();
             }
 
-            TargetCamera.clearFlags = CameraClearFlags.SolidColor;
-            TargetCamera.backgroundColor = new Color(0.020f, 0.030f, 0.068f);
+            TargetCamera.clearFlags = CameraClearFlags.Skybox;
+            TargetCamera.backgroundColor = new Color(0.012f, 0.020f, 0.048f);
             TargetCamera.farClipPlane = 1800f;
             TargetCamera.nearClipPlane = 0.2f;
             TargetCamera.fieldOfView = 62f;

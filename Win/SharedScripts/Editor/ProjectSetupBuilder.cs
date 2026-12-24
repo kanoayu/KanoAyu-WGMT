@@ -1,5 +1,6 @@
 #if UNITY_EDITOR
 using System;
+using System.Collections.Generic;
 using System.IO;
 using UnityEditor;
 using UnityEditor.Build.Reporting;
@@ -9,9 +10,6 @@ using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
 using KanoAyuWGMT.Core;
-using KanoAyuWGMT.Race;
-using KanoAyuWGMT.UI;
-using KanoAyuWGMT.World;
 
 namespace KanoAyuWGMT.Editor
 {
@@ -22,25 +20,39 @@ namespace KanoAyuWGMT.Editor
         private const string EnvModelsDir = "Assets/Models/Environment";
         private const string CarPrefabsDir = "Assets/Resources/Prefabs/Cars";
         private const string EnvPrefabsDir = "Assets/Resources/Prefabs/Environment";
+        private const string MatDir = "Assets/Resources/Materials";
+        private const string PrefabMatDir = "Assets/Materials/Upgraded";
+
+        private static readonly Dictionary<string, Material> s_templates = new Dictionary<string, Material>();
+        private static Cubemap s_nightCubemap;
+        private static Cubemap s_skyboxCubemap;
+        private static Material s_nightSkybox;
+
+        private enum AssetKind { Vehicle, Environment }
+        private enum SkyMapKind { VisualSkybox, SpecularReflection }
 
         [MenuItem("KanoAyu WGMT/1. Setup Project & Build Prefabs")]
         public static void SetupAllAndVerify()
         {
             ConfigurePlayerSettings();
             ConfigureTextures();
-            int carCount = BuildPrefabsFromFolder(CarModelsDir, CarPrefabsDir);
-            int envCount = BuildPrefabsFromFolder(EnvModelsDir, EnvPrefabsDir);
+            GameDataCatalog.EnsureLoaded();
+            BuildNightCubemapAndSkybox();
+            BuildTemplateMaterials();
+            RegisterAlwaysIncludedShaders();
+
+            int carCount = BuildPrefabsFromFolder(CarModelsDir, CarPrefabsDir, AssetKind.Vehicle);
+            int envCount = BuildPrefabsFromFolder(EnvModelsDir, EnvPrefabsDir, AssetKind.Environment);
             BuildMainScene();
+
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
 
-            GameDataCatalog.EnsureLoaded();
             int charCount = Directory.Exists("Assets/Resources/Characters")
                 ? Directory.GetFiles("Assets/Resources/Characters", "*.png").Length
                 : 0;
 
             Debug.Log($"[WGMT-VERIFY] Cars={carCount} Env={envCount} Chars={charCount} Episodes={GameDataCatalog.Episodes.Count} Courses=3");
-
             if (carCount < 33 || envCount < 13 || charCount < 13)
             {
                 Debug.LogWarning($"[WGMT-VERIFY] Asset count check warning! Cars={carCount}/33 Env={envCount}/13 Chars={charCount}/13");
@@ -128,7 +140,7 @@ namespace KanoAyuWGMT.Editor
         {
             PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.StandaloneOSX, false);
             PlayerSettings.SetGraphicsAPIs(BuildTarget.StandaloneOSX, new[] { GraphicsDeviceType.Metal });
-            PlayerSettings.SetArchitecture(UnityEditor.Build.NamedBuildTarget.Standalone, 1); // ARM64 Apple Silicon
+            PlayerSettings.SetArchitecture(UnityEditor.Build.NamedBuildTarget.Standalone, 1);
             EditorUserBuildSettings.SetPlatformSettings(
                 BuildPipeline.GetBuildTargetName(BuildTarget.StandaloneOSX),
                 "Architecture",
@@ -168,6 +180,14 @@ namespace KanoAyuWGMT.Editor
                     }
 
                     bool changed = false;
+                    bool isNormal = file.Contains("_Normal");
+
+                    if (isNormal && imp.textureType != TextureImporterType.NormalMap)
+                    {
+                        imp.textureType = TextureImporterType.NormalMap;
+                        changed = true;
+                    }
+
                     if (imp.npotScale != TextureImporterNPOTScale.None)
                     {
                         imp.npotScale = TextureImporterNPOTScale.None;
@@ -194,9 +214,361 @@ namespace KanoAyuWGMT.Editor
             }
         }
 
-        private static int BuildPrefabsFromFolder(string fbxDir, string prefabDir)
+        private static void BuildNightCubemapAndSkybox()
+        {
+            Directory.CreateDirectory(MatDir);
+            s_nightCubemap = BakeCubeAsset(MatDir + "/NightTokyo_Cubemap.asset", 256, SkyMapKind.SpecularReflection);
+            s_skyboxCubemap = BakeCubeAsset(MatDir + "/NightTokyo_SkyboxCubemap.asset", 256, SkyMapKind.VisualSkybox);
+
+            Shader skyShader = Shader.Find("Skybox/Cubemap") ?? Shader.Find("Universal Render Pipeline/Unlit");
+            Material sky = CreateOrReplaceMat(MatDir + "/NightTokyo_Skybox.mat", skyShader);
+
+            if (sky.HasProperty("_Tex"))
+            {
+                sky.SetTexture("_Tex", s_skyboxCubemap);
+            }
+
+            if (sky.HasProperty("_Exposure"))
+            {
+                sky.SetFloat("_Exposure", 0.75f);
+            }
+
+            if (sky.HasProperty("_Tint"))
+            {
+                // Skybox/Cubemap multiplies _Tint by unity_ColorSpaceDouble (~4.59x in Linear)
+                sky.SetColor("_Tint", new Color(0.24f, 0.25f, 0.30f, 1f));
+            }
+
+            EditorUtility.SetDirty(sky);
+            s_nightSkybox = sky;
+        }
+
+        private static Cubemap BakeCubeAsset(string assetPath, int size, SkyMapKind kind)
+        {
+            Cubemap cube = new Cubemap(size, TextureFormat.RGBAHalf, true);
+            Color[] pixels = new Color[size * size];
+
+            foreach (CubemapFace face in Enum.GetValues(typeof(CubemapFace)))
+            {
+                if (face == CubemapFace.Unknown)
+                {
+                    continue;
+                }
+
+                for (int y = 0; y < size; y++)
+                {
+                    float v = (y + 0.5f) / size * 2f - 1f;
+
+                    for (int x = 0; x < size; x++)
+                    {
+                        float u = (x + 0.5f) / size * 2f - 1f;
+                        Vector3 dir = CubeFaceDir(face, u, v).normalized;
+                        pixels[y * size + x] = SampleNightTokyoEnv(dir, kind);
+                    }
+                }
+
+                cube.SetPixels(pixels, face);
+            }
+
+            cube.Apply(true, false);
+
+            if (AssetDatabase.LoadAssetAtPath<Cubemap>(assetPath) != null)
+            {
+                AssetDatabase.DeleteAsset(assetPath);
+            }
+
+            AssetDatabase.CreateAsset(cube, assetPath);
+            return cube;
+        }
+
+        private static Color SampleNightTokyoEnv(Vector3 dir, SkyMapKind kind)
+        {
+            float up = dir.y;
+            float bandAngle = Mathf.Atan2(dir.x, dir.z);
+
+            if (up < 0f)
+            {
+                float d = Mathf.Clamp01(-up);
+                return Color.Lerp(
+                    new Color(0.010f, 0.014f, 0.026f, 1f),
+                    new Color(0.002f, 0.003f, 0.007f, 1f),
+                    Mathf.Pow(d, 0.65f)
+                );
+            }
+
+            if (kind == SkyMapKind.VisualSkybox)
+            {
+                // True deep midnight Tokyo sky so HUD & neon signage pop cleanly
+                Color zenith = new Color(0.002f, 0.004f, 0.014f, 1f);
+                Color horizon = new Color(0.016f, 0.026f, 0.056f, 1f);
+                Color sky = Color.Lerp(horizon, zenith, Mathf.Pow(up, 0.38f));
+
+                float cityHaze = Mathf.Exp(-Mathf.Pow(up * 16f, 2f)) * (0.5f + 0.5f * Mathf.Sin(bandAngle * 3f + 0.6f));
+                float starHash = Mathf.Sin(dir.x * 312.7f + dir.y * 518.3f + dir.z * 219.9f) * 43758.5453f;
+                float star = (starHash - Mathf.Floor(starHash)) > 0.9968f && up > 0.14f ? 0.55f : 0f;
+
+                return sky
+                    + new Color(0.028f, 0.018f, 0.032f, 0f) * cityHaze
+                    + new Color(star, star * 1.05f, star * 1.25f, 0f);
+            }
+
+            // Specular reflection cubemap: dark base + sharp localized streetlamp/neon strips for ClearCoat paint
+            Color refZenith = new Color(0.003f, 0.006f, 0.016f, 1f);
+            Color refHorizon = new Color(0.014f, 0.020f, 0.040f, 1f);
+            Color refBase = Color.Lerp(refHorizon, refZenith, Mathf.Pow(up, 0.45f));
+
+            float sodiumStrip = Mathf.Exp(-Mathf.Pow((up - 0.30f) * 24f, 2f))
+                * Mathf.Pow(Mathf.Abs(Mathf.Sin(bandAngle * 4f)), 22f);
+            float cyanStrip = Mathf.Exp(-Mathf.Pow((up - 0.10f) * 26f, 2f))
+                * Mathf.Pow(Mathf.Abs(Mathf.Cos(bandAngle * 3f)), 22f);
+            float magentaAccent = Mathf.Exp(-Mathf.Pow((up - 0.05f) * 28f, 2f))
+                * Mathf.Pow(Mathf.Max(0f, Mathf.Sin(bandAngle * 2f + 1.1f)), 24f);
+
+            return refBase
+                + new Color(1.80f, 1.12f, 0.50f, 0f) * sodiumStrip
+                + new Color(0.30f, 1.05f, 1.75f, 0f) * cyanStrip
+                + new Color(1.10f, 0.28f, 0.72f, 0f) * magentaAccent * 0.55f;
+        }
+
+        private static Vector3 CubeFaceDir(CubemapFace face, float u, float v)
+        {
+            switch (face)
+            {
+                case CubemapFace.PositiveX: return new Vector3(1f, -v, -u);
+                case CubemapFace.NegativeX: return new Vector3(-1f, -v, u);
+                case CubemapFace.PositiveY: return new Vector3(u, 1f, v);
+                case CubemapFace.NegativeY: return new Vector3(u, -1f, -v);
+                case CubemapFace.PositiveZ: return new Vector3(u, -v, 1f);
+                default: return new Vector3(-u, -v, -1f);
+            }
+        }
+
+        private static void BuildTemplateMaterials()
+        {
+            s_templates.Clear();
+            Shader complexLit = Shader.Find("Universal Render Pipeline/Complex Lit") ?? Shader.Find("Universal Render Pipeline/Lit");
+            Shader lit = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            Shader unlit = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Color");
+            Shader pUnlit = Shader.Find("Universal Render Pipeline/Particles/Unlit") ?? Shader.Find("Particles/Standard Unlit") ?? unlit;
+
+            // Automotive ClearCoat Metallic Paint
+            Material paint = CreateOrReplaceMat(MatDir + "/Template_CarPaint_ClearCoat.mat", complexLit);
+            SetFloat(paint, "_Metallic", 0.34f);
+            SetFloat(paint, "_Smoothness", 0.84f);
+            SetFloat(paint, "_ClearCoat", 1f);
+            SetFloat(paint, "_ClearCoatMask", 0.82f);
+            SetFloat(paint, "_ClearCoatSmoothness", 0.94f);
+            paint.EnableKeyword("_CLEARCOAT");
+            AssignNormal(paint, "Textures/CarPaint_Flake_Normal", 0.05f);
+            s_templates["CarPaint"] = paint;
+
+            // Brushed Hairline Stainless (DeLorean DMC-12)
+            Material ss = CreateOrReplaceMat(MatDir + "/Template_Stainless_Brushed.mat", complexLit);
+            SetFloat(ss, "_Metallic", 0.96f);
+            SetFloat(ss, "_Smoothness", 0.72f);
+            SetFloat(ss, "_ClearCoat", 0.35f);
+            SetFloat(ss, "_ClearCoatMask", 0.35f);
+            SetFloat(ss, "_ClearCoatSmoothness", 0.78f);
+            ss.EnableKeyword("_CLEARCOAT");
+            AssignNormal(ss, "Textures/Brushed_Metal_Normal", 0.25f);
+            s_templates["Stainless"] = ss;
+
+            // Deep Reflective Auto Glass
+            Material glass = CreateOrReplaceMat(MatDir + "/Template_AutoGlass.mat", complexLit);
+            SetColor(glass, new Color(0.02f, 0.035f, 0.07f, 1f));
+            SetFloat(glass, "_Metallic", 0.45f);
+            SetFloat(glass, "_Smoothness", 0.98f);
+            SetFloat(glass, "_ClearCoat", 1f);
+            SetFloat(glass, "_ClearCoatMask", 1f);
+            SetFloat(glass, "_ClearCoatSmoothness", 0.99f);
+            glass.EnableKeyword("_CLEARCOAT");
+            s_templates["Glass"] = glass;
+
+            // Clear Headlight Cover Lens
+            Material lens = CreateOrReplaceMat(MatDir + "/Template_HeadlightLens.mat", complexLit);
+            SetColor(lens, new Color(0.86f, 0.93f, 1.0f, 0.36f));
+            SetFloat(lens, "_Surface", 1f);
+            SetFloat(lens, "_SrcBlend", (float)BlendMode.SrcAlpha);
+            SetFloat(lens, "_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
+            SetFloat(lens, "_ZWrite", 0f);
+            SetFloat(lens, "_Smoothness", 0.98f);
+            SetFloat(lens, "_ClearCoat", 1f);
+            lens.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            lens.EnableKeyword("_CLEARCOAT");
+            lens.renderQueue = 3000;
+            s_templates["Lens"] = lens;
+
+            // Chrome
+            Material chrome = CreateOrReplaceMat(MatDir + "/Template_Chrome.mat", lit);
+            SetColor(chrome, new Color(0.92f, 0.94f, 0.97f, 1f));
+            SetFloat(chrome, "_Metallic", 0.98f);
+            SetFloat(chrome, "_Smoothness", 0.94f);
+            s_templates["Chrome"] = chrome;
+
+            // Carbon Weave Trim
+            Material trim = CreateOrReplaceMat(MatDir + "/Template_CarbonTrim.mat", lit);
+            SetColor(trim, new Color(0.70f, 0.72f, 0.76f, 1f));
+            AssignBaseMap(trim, "Textures/UI_CarbonWeave");
+            SetFloat(trim, "_Metallic", 0.22f);
+            SetFloat(trim, "_Smoothness", 0.56f);
+            s_templates["CarbonTrim"] = trim;
+
+            // Honeycomb Grille Mesh
+            Material grille = CreateOrReplaceMat(MatDir + "/Template_GrilleMesh.mat", lit);
+            AssignBaseMap(grille, "Textures/Grille_Honeycomb_Albedo");
+            AssignNormal(grille, "Textures/Grille_Honeycomb_Normal", 0.85f);
+            SetFloat(grille, "_Metallic", 0.65f);
+            SetFloat(grille, "_Smoothness", 0.42f);
+            s_templates["Grille"] = grille;
+
+            // Tire Rubber
+            Material tire = CreateOrReplaceMat(MatDir + "/Template_TireRubber.mat", lit);
+            AssignBaseMap(tire, "Textures/Tire_Rubber_Albedo");
+            AssignNormal(tire, "Textures/Tire_Rubber_Normal", 0.9f);
+            SetFloat(tire, "_Smoothness", 0.30f);
+            s_templates["Tire"] = tire;
+
+            // Cross-drilled Brake Rotor
+            Material disc = CreateOrReplaceMat(MatDir + "/Template_BrakeDisc.mat", lit);
+            AssignBaseMap(disc, "Textures/Brake_Rotor_Albedo");
+            AssignNormal(disc, "Textures/Brake_Rotor_Normal", 0.8f);
+            SetFloat(disc, "_Metallic", 0.94f);
+            SetFloat(disc, "_Smoothness", 0.74f);
+            s_templates["Disc"] = disc;
+
+            // JDM License Plate (double-sided)
+            Material plate = CreateOrReplaceMat(MatDir + "/Template_LicensePlate.mat", lit);
+            AssignBaseMap(plate, "Textures/License_Plate_JDM");
+            SetFloat(plate, "_Smoothness", 0.62f);
+            SetFloat(plate, "_Cull", 0f);
+            plate.EnableKeyword("_EMISSION");
+            plate.SetTexture("_EmissionMap", Resources.Load<Texture2D>("Textures/License_Plate_JDM"));
+            plate.SetColor("_EmissionColor", new Color(0.28f, 0.30f, 0.28f));
+            s_templates["Plate"] = plate;
+
+            // General runtime templates (guarantees shaders are NEVER stripped in standalone builds!)
+            Material genLit = CreateOrReplaceMat(MatDir + "/Template_URP_Lit.mat", lit);
+            s_templates["Lit"] = genLit;
+
+            Material genLitNorm = CreateOrReplaceMat(MatDir + "/Template_URP_Lit_Normal.mat", lit);
+            AssignNormal(genLitNorm, "Textures/Road_Asphalt_Normal", 0.5f);
+            s_templates["LitNormal"] = genLitNorm;
+
+            Material genLitEm = CreateOrReplaceMat(MatDir + "/Template_URP_Lit_Emissive.mat", lit);
+            genLitEm.EnableKeyword("_EMISSION");
+            genLitEm.SetColor("_EmissionColor", Color.white);
+            s_templates["LitEmissive"] = genLitEm;
+
+            Material genUnlit = CreateOrReplaceMat(MatDir + "/Template_URP_Unlit.mat", unlit);
+            s_templates["Unlit"] = genUnlit;
+
+            Material part = CreateOrReplaceMat(MatDir + "/Template_Particle_Additive.mat", pUnlit);
+            SetFloat(part, "_Surface", 1f);
+            SetFloat(part, "_Blend", 2f); // Additive
+            SetFloat(part, "_SrcBlend", (float)BlendMode.SrcAlpha);
+            SetFloat(part, "_DstBlend", (float)BlendMode.One);
+            SetFloat(part, "_ZWrite", 0f);
+            part.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            part.renderQueue = 3000;
+            s_templates["Particle"] = part;
+
+            // Dedicated Environment Materials (Kanji Highway Signs & Glass Curtain-Wall Skyscrapers)
+            Material signC1 = CreateOrReplaceMat(MatDir + "/Env_Sign_C1.mat", lit);
+            AssignBaseMap(signC1, "Textures/Sign_Shuto_C1");
+            SetFloat(signC1, "_Cull", 0f);
+            signC1.EnableKeyword("_EMISSION");
+            signC1.SetTexture("_EmissionMap", Resources.Load<Texture2D>("Textures/Sign_Shuto_C1"));
+            signC1.SetColor("_EmissionColor", Color.white * 1.15f);
+            s_templates["SignC1"] = signC1;
+
+            Material signW = CreateOrReplaceMat(MatDir + "/Env_Sign_Wangan.mat", lit);
+            AssignBaseMap(signW, "Textures/Sign_Shuto_Wangan");
+            SetFloat(signW, "_Cull", 0f);
+            signW.EnableKeyword("_EMISSION");
+            signW.SetTexture("_EmissionMap", Resources.Load<Texture2D>("Textures/Sign_Shuto_Wangan"));
+            signW.SetColor("_EmissionColor", Color.white * 1.15f);
+            s_templates["SignWangan"] = signW;
+
+            Material signEtc = CreateOrReplaceMat(MatDir + "/Env_Sign_ETC.mat", lit);
+            AssignBaseMap(signEtc, "Textures/Sign_ETC_Toll");
+            SetFloat(signEtc, "_Cull", 0f);
+            signEtc.EnableKeyword("_EMISSION");
+            signEtc.SetTexture("_EmissionMap", Resources.Load<Texture2D>("Textures/Sign_ETC_Toll"));
+            signEtc.SetColor("_EmissionColor", Color.white * 1.35f);
+            s_templates["SignETC"] = signEtc;
+
+            Material skyWin = CreateOrReplaceMat(MatDir + "/Env_Skyscraper_CurtainWall.mat", lit);
+            AssignBaseMap(skyWin, "Textures/Skyscraper_Windows_Albedo");
+            skyWin.EnableKeyword("_EMISSION");
+            skyWin.SetTexture("_EmissionMap", Resources.Load<Texture2D>("Textures/Skyscraper_Windows_Emission"));
+            skyWin.SetColor("_EmissionColor", Color.white * 1.45f);
+            SetFloat(skyWin, "_Metallic", 0.65f);
+            SetFloat(skyWin, "_Smoothness", 0.82f);
+            s_templates["SkyscraperWin"] = skyWin;
+
+            foreach (Material m in s_templates.Values)
+            {
+                EditorUtility.SetDirty(m);
+            }
+        }
+
+        private static void RegisterAlwaysIncludedShaders()
+        {
+            string[] shaderNames =
+            {
+                "Universal Render Pipeline/Complex Lit",
+                "Universal Render Pipeline/Lit",
+                "Universal Render Pipeline/Unlit",
+                "Universal Render Pipeline/Particles/Unlit",
+                "Skybox/Cubemap"
+            };
+
+            UnityEngine.Object[] gfxAssets = AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/GraphicsSettings.asset");
+            if (gfxAssets == null || gfxAssets.Length == 0)
+            {
+                return;
+            }
+
+            SerializedObject so = new SerializedObject(gfxAssets[0]);
+            SerializedProperty arr = so.FindProperty("m_AlwaysIncludedShaders");
+            if (arr == null)
+            {
+                return;
+            }
+
+            foreach (string sName in shaderNames)
+            {
+                Shader sh = Shader.Find(sName);
+                if (sh == null)
+                {
+                    continue;
+                }
+
+                bool exists = false;
+                for (int i = 0; i < arr.arraySize; i++)
+                {
+                    if (arr.GetArrayElementAtIndex(i).objectReferenceValue == sh)
+                    {
+                        exists = true;
+                        break;
+                    }
+                }
+
+                if (!exists)
+                {
+                    int idx = arr.arraySize;
+                    arr.InsertArrayElementAtIndex(idx);
+                    arr.GetArrayElementAtIndex(idx).objectReferenceValue = sh;
+                }
+            }
+
+            so.ApplyModifiedProperties();
+        }
+
+        private static int BuildPrefabsFromFolder(string fbxDir, string prefabDir, AssetKind kind)
         {
             Directory.CreateDirectory(prefabDir);
+            Directory.CreateDirectory(PrefabMatDir);
             if (!Directory.Exists(fbxDir))
             {
                 return 0;
@@ -229,6 +601,7 @@ namespace KanoAyuWGMT.Editor
                     temp.transform.localRotation = Quaternion.Euler(-90f, 0f, 0f);
                 }
 
+                UpgradePrefabMaterials(wrapper, baseName, kind);
                 PrefabUtility.SaveAsPrefabAsset(wrapper, prefabPath);
                 UnityEngine.Object.DestroyImmediate(wrapper);
                 count++;
@@ -237,30 +610,153 @@ namespace KanoAyuWGMT.Editor
             return count;
         }
 
+        private static void UpgradePrefabMaterials(GameObject root, string assetName, AssetKind kind)
+        {
+            foreach (Renderer r in root.GetComponentsInChildren<Renderer>(true))
+            {
+                Material[] mats = r.sharedMaterials;
+                bool modified = false;
+
+                for (int i = 0; i < mats.Length; i++)
+                {
+                    Material oldMat = mats[i];
+                    if (oldMat == null)
+                    {
+                        continue;
+                    }
+
+                    string mn = oldMat.name;
+                    Color baseCol = oldMat.HasProperty("_BaseColor") ? oldMat.GetColor("_BaseColor") : (oldMat.HasProperty("_Color") ? oldMat.GetColor("_Color") : Color.white);
+                    Material upgraded = ResolveUpgradedMaterial(assetName, mn, baseCol, kind);
+
+                    if (upgraded != null)
+                    {
+                        mats[i] = upgraded;
+                        modified = true;
+                    }
+                }
+
+                if (modified)
+                {
+                    r.sharedMaterials = mats;
+                }
+            }
+        }
+
+        private static Material ResolveUpgradedMaterial(string assetName, string mn, Color origCol, AssetKind kind)
+        {
+            if (kind == AssetKind.Vehicle)
+            {
+                CarSpecEntry spec = GameDataCatalog.GetCar(assetName);
+                bool isDeLorean = assetName.Contains("delorean");
+
+                if (mn.Contains("Mat_BodyPrimary"))
+                {
+                    Color defaultPaint = spec != null
+                        ? GameDataCatalog.ParseHexColor(spec.defaultColor, origCol)
+                        : origCol;
+                    string path = $"{PrefabMatDir}/{assetName}_Primary.mat";
+                    Material tpl = isDeLorean ? s_templates["Stainless"] : s_templates["CarPaint"];
+                    Material m = CreateOrReplaceCopy(path, tpl);
+                    SetColor(m, defaultPaint);
+                    return m;
+                }
+                if (mn.Contains("Mat_BodySecondary"))
+                {
+                    string path = $"{PrefabMatDir}/{assetName}_Secondary.mat";
+                    Material m = CreateOrReplaceCopy(path, s_templates["CarPaint"]);
+                    SetColor(m, origCol);
+                    return m;
+                }
+                if (mn.Contains("Mat_WheelRim"))
+                {
+                    string path = $"{PrefabMatDir}/{assetName}_Rim.mat";
+                    Material m = CreateOrReplaceCopy(path, s_templates["Chrome"]);
+                    SetColor(m, origCol);
+                    SetFloat(m, "_Metallic", 0.90f);
+                    SetFloat(m, "_Smoothness", 0.84f);
+                    return m;
+                }
+                if (mn.Contains("Mat_BrakeCaliper"))
+                {
+                    string path = $"{PrefabMatDir}/{assetName}_Caliper.mat";
+                    Material m = CreateOrReplaceCopy(path, s_templates["CarPaint"]);
+                    SetColor(m, origCol);
+                    return m;
+                }
+                if (mn.Contains("Mat_Glass")) return s_templates["Glass"];
+                if (mn.Contains("Mat_HeadlightLens")) return s_templates["Lens"];
+                if (mn.Contains("Mat_Chrome")) return s_templates["Chrome"];
+                if (mn.Contains("Mat_GrilleMesh")) return s_templates["Grille"];
+                if (mn.Contains("Mat_TireRubber")) return s_templates["Tire"];
+                if (mn.Contains("Mat_BrakeDisc")) return s_templates["Disc"];
+                if (mn.Contains("Mat_LicensePlate")) return s_templates["Plate"];
+                if (mn.Contains("Mat_BlackTrim")) return s_templates["CarbonTrim"];
+                if (mn.Contains("Mat_HeadlightGlow"))
+                {
+                    Material m = CreateOrReplaceCopy($"{PrefabMatDir}/Shared_HeadlightGlow.mat", s_templates["LitEmissive"]);
+                    SetColor(m, new Color(0.95f, 0.98f, 1f));
+                    m.SetColor("_EmissionColor", new Color(0.92f, 0.96f, 1f) * 9.5f);
+                    return m;
+                }
+                if (mn.Contains("Mat_TaillightGlow"))
+                {
+                    Material m = CreateOrReplaceCopy($"{PrefabMatDir}/Shared_TaillightGlow.mat", s_templates["LitEmissive"]);
+                    SetColor(m, new Color(0.85f, 0.06f, 0.05f));
+                    m.SetColor("_EmissionColor", new Color(1f, 0.08f, 0.04f) * 4.5f);
+                    return m;
+                }
+                if (mn.Contains("Mat_BrakelightGlow"))
+                {
+                    Material m = CreateOrReplaceCopy($"{PrefabMatDir}/Shared_BrakelightGlow.mat", s_templates["LitEmissive"]);
+                    SetColor(m, new Color(0.98f, 0.08f, 0.05f));
+                    m.SetColor("_EmissionColor", new Color(1f, 0.12f, 0.04f) * 6.5f);
+                    return m;
+                }
+                if (mn.Contains("Mat_TurnSignal"))
+                {
+                    Material m = CreateOrReplaceCopy($"{PrefabMatDir}/Shared_TurnSignal.mat", s_templates["LitEmissive"]);
+                    SetColor(m, new Color(1f, 0.52f, 0.06f));
+                    m.SetColor("_EmissionColor", new Color(1f, 0.50f, 0.05f) * 3.0f);
+                    return m;
+                }
+            }
+
+            // Environment / Traffic mappings
+            if (mn.Contains("Mat_SignC1Kanji")) return s_templates["SignC1"];
+            if (mn.Contains("Mat_SignWanganKanji")) return s_templates["SignWangan"];
+            if (mn.Contains("Mat_SignETCKanji")) return s_templates["SignETC"];
+            if (mn.Contains("Mat_SkyscraperCurtainWall")) return s_templates["SkyscraperWin"];
+            return null;
+        }
+
         private static void BuildMainScene()
         {
             Directory.CreateDirectory("Assets/Scenes");
             Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
 
-            // Main Camera
+            RenderSettings.skybox = s_nightSkybox;
+            RenderSettings.defaultReflectionMode = DefaultReflectionMode.Custom;
+            RenderSettings.customReflectionTexture = s_nightCubemap;
+            RenderSettings.reflectionIntensity = 0.92f;
+            RenderSettings.ambientLight = new Color(0.055f, 0.075f, 0.125f);
+
             GameObject camObj = new GameObject("Main Camera");
             camObj.tag = "MainCamera";
             Camera cam = camObj.AddComponent<Camera>();
-            cam.clearFlags = CameraClearFlags.SolidColor;
-            cam.backgroundColor = new Color(0.010f, 0.016f, 0.038f);
+            cam.clearFlags = CameraClearFlags.Skybox;
+            cam.backgroundColor = new Color(0.004f, 0.008f, 0.022f);
             camObj.AddComponent<AudioListener>();
             camObj.AddComponent<UniversalAdditionalCameraData>().renderPostProcessing = true;
 
-            // Midnight Moonlight Directional Light
             GameObject sunObj = new GameObject("MidnightMoonlight");
             Light sun = sunObj.AddComponent<Light>();
             sun.type = LightType.Directional;
             sun.color = new Color(0.62f, 0.74f, 1.0f);
-            sun.intensity = 0.55f;
+            sun.intensity = 0.26f;
             sun.shadows = LightShadows.Soft;
             sunObj.transform.rotation = Quaternion.Euler(42f, -32f, 0f);
 
-            // URP Global Volume (ACES Tonemapping + Bloom + MotionBlur + Vignette)
             GameObject volObj = new GameObject("GlobalPostVolume");
             Volume vol = volObj.AddComponent<Volume>();
             vol.isGlobal = true;
@@ -279,17 +775,17 @@ namespace KanoAyuWGMT.Editor
             AssetDatabase.AddObjectToAsset(tm, profile);
 
             Bloom bloom = profile.Add<Bloom>(true);
-            bloom.threshold.Override(0.95f);
-            bloom.intensity.Override(0.55f);
-            bloom.scatter.Override(0.68f);
+            bloom.threshold.Override(0.92f);
+            bloom.intensity.Override(0.62f);
+            bloom.scatter.Override(0.72f);
             AssetDatabase.AddObjectToAsset(bloom, profile);
 
             MotionBlur blur = profile.Add<MotionBlur>(true);
-            blur.intensity.Override(0.28f);
+            blur.intensity.Override(0.24f);
             AssetDatabase.AddObjectToAsset(blur, profile);
 
             Vignette vig = profile.Add<Vignette>(true);
-            vig.intensity.Override(0.22f);
+            vig.intensity.Override(0.18f);
             AssetDatabase.AddObjectToAsset(vig, profile);
 
             EditorUtility.SetDirty(profile);
@@ -297,6 +793,59 @@ namespace KanoAyuWGMT.Editor
 
             EditorSceneManager.SaveScene(scene, MainScenePath);
             EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(MainScenePath, true) };
+        }
+
+        private static Material CreateOrReplaceMat(string path, Shader shader)
+        {
+            if (AssetDatabase.LoadAssetAtPath<Material>(path) != null)
+            {
+                AssetDatabase.DeleteAsset(path);
+            }
+            Material m = new Material(shader);
+            AssetDatabase.CreateAsset(m, path);
+            return m;
+        }
+
+        private static Material CreateOrReplaceCopy(string path, Material template)
+        {
+            if (AssetDatabase.LoadAssetAtPath<Material>(path) != null)
+            {
+                AssetDatabase.DeleteAsset(path);
+            }
+            Material m = new Material(template);
+            AssetDatabase.CreateAsset(m, path);
+            return m;
+        }
+
+        private static void SetColor(Material m, Color c)
+        {
+            if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", c);
+            if (m.HasProperty("_Color")) m.SetColor("_Color", c);
+        }
+
+        private static void SetFloat(Material m, string prop, float v)
+        {
+            if (m.HasProperty(prop)) m.SetFloat(prop, v);
+        }
+
+        private static void AssignBaseMap(Material m, string resPath)
+        {
+            Texture2D tex = Resources.Load<Texture2D>(resPath);
+            if (tex != null && m.HasProperty("_BaseMap"))
+            {
+                m.SetTexture("_BaseMap", tex);
+            }
+        }
+
+        private static void AssignNormal(Material m, string resPath, float scale)
+        {
+            Texture2D tex = Resources.Load<Texture2D>(resPath);
+            if (tex != null && m.HasProperty("_BumpMap"))
+            {
+                m.EnableKeyword("_NORMALMAP");
+                m.SetTexture("_BumpMap", tex);
+                SetFloat(m, "_BumpScale", scale);
+            }
         }
     }
 }

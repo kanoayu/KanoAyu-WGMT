@@ -46,6 +46,7 @@ namespace KanoAyuWGMT.Vehicle
             {
                 if (m != null)
                 {
+                    if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", color);
                     m.color = color;
                 }
             }
@@ -75,8 +76,10 @@ namespace KanoAyuWGMT.Vehicle
 
         public void SetBrakeLamp(LampState state)
         {
-            float intensity = state == LampState.Lit ? 9.5f : 2.8f;
-            Color col = new Color(1.0f, 0.10f, 0.05f) * intensity;
+            float intensity = state == LampState.Lit ? 12.0f : 5.5f;
+            Color col = state == LampState.Lit
+                ? new Color(1.0f, 0.12f, 0.04f) * intensity
+                : new Color(1.0f, 0.06f, 0.03f) * intensity;
 
             foreach (Material m in _brakeGlowMats)
             {
@@ -151,29 +154,30 @@ namespace KanoAyuWGMT.Vehicle
 
                     string n = m.name;
 
-                    if (n.Contains("Mat_BodyPrimary"))
+                    if (n.Contains("Mat_BodyPrimary") || n.Contains("_Primary"))
                     {
+                        if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", paintColor);
                         m.color = paintColor;
-                        m.SetFloat("_Smoothness", 0.84f);
+                        if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", 0.84f);
                         _bodyPrimaryMats.Add(m);
                     }
-                    else if (n.Contains("Mat_BrakelightGlow") || n.Contains("Mat_TaillightGlow"))
+                    else if (n.Contains("Mat_BrakelightGlow") || n.Contains("Mat_TaillightGlow") || n.Contains("Shared_Brakelight") || n.Contains("Shared_Taillight"))
                     {
                         m.EnableKeyword("_EMISSION");
-                        m.SetColor("_EmissionColor", new Color(1.0f, 0.10f, 0.05f) * 3.2f);
+                        m.SetColor("_EmissionColor", new Color(1.0f, 0.06f, 0.03f) * 5.5f);
                         _brakeGlowMats.Add(m);
                     }
-                    else if (n.Contains("Mat_HeadlightGlow"))
+                    else if (n.Contains("Mat_HeadlightGlow") || n.Contains("Shared_Headlight"))
                     {
                         m.EnableKeyword("_EMISSION");
-                        m.SetColor("_EmissionColor", new Color(0.92f, 0.96f, 1.0f) * 9.0f);
+                        m.SetColor("_EmissionColor", new Color(0.92f, 0.96f, 1.0f) * 10.5f);
                         _headlightGlowMats.Add(m);
                     }
                     else if (n.Contains("Mat_Glass"))
                     {
-                        m.color = new Color(0.03f, 0.05f, 0.09f);
-                        m.SetFloat("_Metallic", 0.35f);
-                        m.SetFloat("_Smoothness", 0.96f);
+                        if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", new Color(0.02f, 0.035f, 0.07f));
+                        if (m.HasProperty("_Metallic")) m.SetFloat("_Metallic", 0.45f);
+                        if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", 0.98f);
                     }
                 }
 
@@ -296,9 +300,16 @@ namespace KanoAyuWGMT.Vehicle
 
         private void AttachParticles()
         {
-            Shader pShader = Shader.Find("Universal Render Pipeline/Particles/Unlit") ?? Shader.Find("Particles/Standard Unlit");
+            // Load pre-baked Resources material so URP particle shader is NEVER stripped in standalone builds!
+            Material pTpl = Resources.Load<Material>("Materials/Template_Particle_Additive");
             Texture2D glowTex = Resources.Load<Texture2D>("Textures/Particle_SoftGlow");
             Texture2D sparkTex = Resources.Load<Texture2D>("Textures/Particle_Spark");
+
+            if (pTpl == null)
+            {
+                Debug.LogWarning("[WGMT] Template_Particle_Additive missing; skipping custom particle material.");
+                return;
+            }
 
             GameObject afObj = new GameObject("ExhaustAfterfire");
             afObj.transform.SetParent(transform, false);
@@ -316,7 +327,9 @@ namespace KanoAyuWGMT.Vehicle
             ParticleSystem.EmissionModule ae = _afterfireParticles.emission;
             ae.enabled = false;
             ParticleSystemRenderer ar = afObj.GetComponent<ParticleSystemRenderer>();
-            ar.material = new Material(pShader) { mainTexture = glowTex };
+            Material afMat = new Material(pTpl);
+            if (glowTex != null && afMat.HasProperty("_BaseMap")) afMat.SetTexture("_BaseMap", glowTex);
+            ar.material = afMat;
 
             GameObject spObj = new GameObject("BarrierSparks");
             spObj.transform.SetParent(transform, false);
@@ -332,7 +345,9 @@ namespace KanoAyuWGMT.Vehicle
             ParticleSystem.EmissionModule se = _sparkParticles.emission;
             se.enabled = false;
             ParticleSystemRenderer sr = spObj.GetComponent<ParticleSystemRenderer>();
-            sr.material = new Material(pShader) { mainTexture = sparkTex };
+            Material spMat = new Material(pTpl);
+            if (sparkTex != null && spMat.HasProperty("_BaseMap")) spMat.SetTexture("_BaseMap", sparkTex);
+            sr.material = spMat;
         }
 
         private static Transform FindNamed(Transform[] list, string target)

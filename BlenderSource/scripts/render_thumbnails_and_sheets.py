@@ -40,7 +40,7 @@ def _configure_render(res_x: int = 512, res_y: int = 320, samples: int = 16) -> 
         scene.view_settings.view_transform = "AgX"
     except Exception:
         pass
-    scene.view_settings.exposure = 0.25
+    scene.view_settings.exposure = -0.05
 
 
 def _setup_studio_world() -> None:
@@ -53,7 +53,7 @@ def _setup_studio_world() -> None:
     bg = next((n for n in world.node_tree.nodes if n.bl_idname == "ShaderNodeBackground"), None)
     if bg is not None:
         bg.inputs["Color"].default_value = (0.032, 0.044, 0.072, 1.0)
-        bg.inputs["Strength"].default_value = 0.85
+        bg.inputs["Strength"].default_value = 0.35
 
     # Reflective dark asphalt studio floor
     bpy.ops.mesh.primitive_plane_add(size=40.0, location=(0.0, 0.0, 0.0))
@@ -67,11 +67,11 @@ def _setup_studio_world() -> None:
         bsdf.inputs["Roughness"].default_value = 0.24
     floor.data.materials.append(mat)
 
-    # 3-point neon midnight studio lighting
+    # 3-point neon midnight studio lighting (balanced to preserve rich paint hue)
     lights = [
-        ("KeyLight", (5.5, -5.8, 5.2), (1.0, 0.96, 0.90), 950.0, 4.0),
-        ("FillCyan", (-6.0, -3.5, 3.4), (0.35, 0.72, 1.0), 620.0, 5.0),
-        ("RimAmber", (0.5, 6.2, 3.8), (1.0, 0.56, 0.22), 760.0, 4.5),
+        ("KeyLight", (5.5, -5.8, 5.2), (1.0, 0.96, 0.90), 260.0, 6.5),
+        ("FillCyan", (-6.0, -3.5, 3.4), (0.35, 0.72, 1.0), 175.0, 6.5),
+        ("RimBlue", (0.0, 7.2, 5.2), (0.42, 0.72, 1.0), 110.0, 3.5),
     ]
     for lname, loc, col, energy, size in lights:
         ldata = bpy.data.lights.new(name=lname, type="AREA")

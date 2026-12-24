@@ -30,6 +30,90 @@ BLEND_OUT_DIR = os.path.join(ROOT_DIR, "BlenderSource", "blend", "environment")
 FBX_OUT_DIR = os.path.join(ROOT_DIR, "UnityProject", "Assets", "Models", "Environment")
 
 
+TEX_DIR = os.path.join(ROOT_DIR, "UnityProject", "Assets", "Resources", "Textures")
+
+
+def _uv_layer(bm: bmesh.types.BMesh):
+    return bm.loops.layers.uv.get("UVMap") or bm.loops.layers.uv.new("UVMap")
+
+
+def _link_tex(mat: bpy.types.Material, bsdf, tex_filename: str, input_name: str = "Base Color") -> None:
+    path = os.path.join(TEX_DIR, tex_filename)
+    if not os.path.exists(path):
+        return
+    img = bpy.data.images.load(path, check_existing=True)
+    node = mat.node_tree.nodes.new("ShaderNodeTexImage")
+    node.image = img
+    if input_name in bsdf.inputs:
+        mat.node_tree.links.new(node.outputs["Color"], bsdf.inputs[input_name])
+
+
+def _sign_board_box(
+    bm: bmesh.types.BMesh,
+    center: Tuple[float, float, float],
+    w: float,
+    h: float,
+    depth: float,
+    mat_idx: int,
+    edge_mat_idx: int,
+) -> None:
+    """Create closed 3D signboard box with outward UVs on both -Y and +Y faces."""
+    uv = _uv_layer(bm)
+    hw, hh, hd = w * 0.5, h * 0.5, depth * 0.5
+    cx, cy, cz = center
+
+    # Front (-Y) ring and back (+Y) ring
+    f_bl = bm.verts.new((cx - hw, cy - hd, cz - hh))
+    f_br = bm.verts.new((cx + hw, cy - hd, cz - hh))
+    f_tr = bm.verts.new((cx + hw, cy - hd, cz + hh))
+    f_tl = bm.verts.new((cx - hw, cy - hd, cz + hh))
+
+    b_bl = bm.verts.new((cx - hw, cy + hd, cz - hh))
+    b_br = bm.verts.new((cx + hw, cy + hd, cz - hh))
+    b_tr = bm.verts.new((cx + hw, cy + hd, cz + hh))
+    b_tl = bm.verts.new((cx - hw, cy + hd, cz + hh))
+
+    # Front (-Y) face: left-to-right when viewed from approaching traffic (-Y looking +Y)
+    f_front = bm.faces.new((f_bl, f_br, f_tr, f_tl))
+    f_front.material_index = mat_idx
+    f_front.smooth = False
+    for loop, uv_co in zip(f_front.loops, [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]):
+        loop[uv].uv = uv_co
+
+    # Back (+Y) face: left-to-right when viewed from behind (+Y looking -Y)
+    f_back = bm.faces.new((b_br, b_bl, b_tl, b_tr))
+    f_back.material_index = mat_idx
+    f_back.smooth = False
+    for loop, uv_co in zip(f_back.loops, [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]):
+        loop[uv].uv = uv_co
+
+    # Thin side trim faces
+    side_quads = [
+        (b_bl, f_bl, f_tl, b_tl),
+        (f_br, b_br, b_tr, f_tr),
+        (f_tl, f_tr, b_tr, b_tl),
+        (b_bl, b_br, f_br, f_bl),
+    ]
+    for q in side_quads:
+        fs = bm.faces.new(q)
+        fs.material_index = edge_mat_idx
+        fs.smooth = False
+
+
+def _apply_box_uv(bm: bmesh.types.BMesh, scale_u: float = 0.032, scale_v: float = 0.025) -> None:
+    uv = _uv_layer(bm)
+    for f in bm.faces:
+        n = f.normal
+        for loop in f.loops:
+            co = loop.vert.co
+            if abs(n.y) >= abs(n.x) and abs(n.y) >= abs(n.z):
+                loop[uv].uv = (co.x * scale_u, co.z * scale_v)
+            elif abs(n.x) >= abs(n.z):
+                loop[uv].uv = (co.y * scale_u, co.z * scale_v)
+            else:
+                loop[uv].uv = (co.x * scale_u, co.y * scale_u)
+
+
 def _clear_scene() -> None:
     bpy.ops.wm.read_factory_settings(use_empty=True)
 
@@ -159,8 +243,12 @@ def _finish(name: str, bm: bmesh.types.BMesh, mats: List[bpy.types.Material]) ->
 def build_sign_gantry() -> None:
     _clear_scene()
     m_steel = _mat("Mat_SteelTruss", (0.28, 0.31, 0.35, 1.0), metallic=0.82, roughness=0.45)
-    m_sign = _mat("Mat_ShutoSignGreen", (0.04, 0.38, 0.20, 1.0), roughness=0.35, emission=(0.06, 0.42, 0.22, 1.0), emission_strength=0.9)
-    m_border = _mat("Mat_SignWhiteGlow", (0.94, 0.96, 0.98, 1.0), roughness=0.25, emission=(0.95, 0.98, 1.0, 1.0), emission_strength=2.2)
+    m_sign_c1 = _mat("Mat_SignC1Kanji", (1.0, 1.0, 1.0, 1.0), roughness=0.28, emission=(0.85, 0.95, 0.88, 1.0), emission_strength=0.65)
+    _link_tex(m_sign_c1, _get_principled(m_sign_c1), "Sign_Shuto_C1.png", "Base Color")
+    _link_tex(m_sign_c1, _get_principled(m_sign_c1), "Sign_Shuto_C1.png", "Emission Color")
+    m_sign_w = _mat("Mat_SignWanganKanji", (1.0, 1.0, 1.0, 1.0), roughness=0.28, emission=(0.85, 0.95, 0.88, 1.0), emission_strength=0.65)
+    _link_tex(m_sign_w, _get_principled(m_sign_w), "Sign_Shuto_Wangan.png", "Base Color")
+    _link_tex(m_sign_w, _get_principled(m_sign_w), "Sign_Shuto_Wangan.png", "Emission Color")
     m_lamp = _mat("Mat_GantryLamp", (1.0, 0.92, 0.72, 1.0), emission=(1.0, 0.90, 0.65, 1.0), emission_strength=6.0)
     bm = bmesh.new()
     span = 16.4
@@ -168,19 +256,16 @@ def build_sign_gantry() -> None:
     for sx in (-1.0, 1.0):
         _box(bm, (sx * span * 0.5, 0.0, h * 0.5), (0.65, 0.65, h), 0)
         _box(bm, (sx * span * 0.5, 0.0, 0.5), (1.1, 1.1, 1.0), 0)
-    # Truss horizontal beams
-    _box(bm, (0.0, 0.0, h - 0.3), (span + 0.6, 0.42, 0.42), 0)
-    _box(bm, (0.0, 0.0, h - 1.5), (span + 0.6, 0.42, 0.42), 0)
+    _box(bm, (0.0, 0.25, h - 0.3), (span + 0.6, 0.42, 0.42), 0)
+    _box(bm, (0.0, 0.25, h - 1.5), (span + 0.6, 0.42, 0.42), 0)
     for k in range(-6, 7):
-        _box(bm, (k * 1.2, 0.0, h - 0.9), (0.14, 0.14, 1.25), 0, rot=(0.0, 0.55 if k % 2 == 0 else -0.55, 0.0))
-    # Dual green highway signboards
-    for ox in (-3.6, 3.6):
-        _box(bm, (ox, -0.55, h - 0.9), (5.8, 0.22, 2.3), 1)
-        _box(bm, (ox, -0.67, h - 0.9), (5.5, 0.05, 0.12), 2)
-        _box(bm, (ox - 2.65, -0.67, h - 0.9), (0.12, 0.05, 2.0), 2)
-        _box(bm, (ox + 2.65, -0.67, h - 0.9), (0.12, 0.05, 2.0), 2)
-        _box(bm, (ox, -0.95, h - 2.25), (3.6, 0.18, 0.12), 3)
-    _finish("Shuto_OverheadSignGantry", bm, [m_steel, m_sign, m_border, m_lamp])
+        _box(bm, (k * 1.2, 0.25, h - 0.9), (0.14, 0.14, 1.25), 0, rot=(0.0, 0.55 if k % 2 == 0 else -0.55, 0.0))
+    # Dual unobstructed double-sided UV-mapped green Japanese expressway signboards
+    for ox, smi in ((-3.5, 1), (3.5, 2)):
+        _box(bm, (ox, -0.30, h - 0.9), (5.88, 0.16, 2.82), 0)
+        _sign_board_box(bm, (ox, -0.52, h - 0.9), 5.65, 2.65, 0.14, smi, 0)
+        _box(bm, (ox, -0.92, h - 2.38), (3.8, 0.16, 0.10), 3)
+    _finish("Shuto_OverheadSignGantry", bm, [m_steel, m_sign_c1, m_sign_w, m_lamp])
 
 
 def build_street_lamp() -> None:
@@ -200,13 +285,15 @@ def build_toll_booth() -> None:
     _clear_scene()
     m_conc = _mat("Mat_Concrete", (0.48, 0.50, 0.52, 1.0), roughness=0.85)
     m_canopy = _mat("Mat_TollCanopy", (0.86, 0.88, 0.90, 1.0), roughness=0.4)
-    m_etc = _mat("Mat_ETCPurple", (0.42, 0.12, 0.78, 1.0), emission=(0.50, 0.22, 0.95, 1.0), emission_strength=4.5)
+    m_etc = _mat("Mat_SignETCKanji", (1.0, 1.0, 1.0, 1.0), roughness=0.25, emission=(0.88, 0.78, 1.0, 1.0), emission_strength=1.1)
+    _link_tex(m_etc, _get_principled(m_etc), "Sign_ETC_Toll.png", "Base Color")
+    _link_tex(m_etc, _get_principled(m_etc), "Sign_ETC_Toll.png", "Emission Color")
     m_amber = _mat("Mat_TollYellow", (1.0, 0.68, 0.12, 1.0), emission=(1.0, 0.70, 0.14, 1.0), emission_strength=5.0)
     m_glass = _mat("Mat_BoothGlass", (0.14, 0.20, 0.26, 1.0), roughness=0.08, metallic=0.2)
     bm = bmesh.new()
     # Canopy covering 4 toll lanes
-    _box(bm, (0.0, 0.0, 7.4), (24.0, 9.0, 1.2), 1)
-    _box(bm, (0.0, -4.55, 7.4), (24.0, 0.15, 0.55), 2)
+    _box(bm, (0.0, 0.0, 7.4), (24.0, 9.0, 1.4), 1)
+    _sign_board_box(bm, (0.0, -4.62, 7.4), 18.0, 1.38, 0.16, 2, 1)
     # 5 toll islands & glass booths
     for k in range(-2, 3):
         ix = k * 5.2
@@ -216,7 +303,7 @@ def build_toll_booth() -> None:
         _box(bm, (ix, -1.25, 5.2), (0.35, 0.35, 4.4), 0)
         _box(bm, (ix, 1.25, 5.2), (0.35, 0.35, 4.4), 0)
         if k in (-1, 0, 1):
-            _box(bm, (ix + 2.6, -4.6, 7.4), (2.2, 0.2, 0.8), 2 if k != 1 else 3)
+            _box(bm, (ix + 2.6, -4.62, 6.2), (2.2, 0.16, 0.5), 3)
     _finish("Shuto_TollBooth", bm, [m_conc, m_canopy, m_etc, m_amber, m_glass])
 
 
@@ -321,35 +408,32 @@ def build_suspension_bridge() -> None:
 
 def build_skyscraper(name: str, w: float, d: float, h: float, style: str, accent: Tuple[float, float, float, float]) -> None:
     _clear_scene()
-    m_body = _mat("Mat_BuildingBody", (0.10, 0.12, 0.16, 1.0), metallic=0.45, roughness=0.45)
-    m_win = _mat("Mat_BuildingWindows", (0.28, 0.36, 0.48, 1.0), metallic=0.72, roughness=0.14, emission=accent, emission_strength=2.2)
-    m_beacon = _mat("Mat_RoofBeacon", (1.0, 0.12, 0.10, 1.0), emission=(1.0, 0.12, 0.10, 1.0), emission_strength=9.0)
+    m_body = _mat("Mat_BuildingBody", (0.07, 0.09, 0.13, 1.0), metallic=0.55, roughness=0.38)
+    m_win = _mat("Mat_SkyscraperCurtainWall", (0.85, 0.90, 1.0, 1.0), metallic=0.65, roughness=0.14, emission=(1.0, 1.0, 1.0, 1.0), emission_strength=1.4)
+    _link_tex(m_win, _get_principled(m_win), "Skyscraper_Windows_Albedo.png", "Base Color")
+    _link_tex(m_win, _get_principled(m_win), "Skyscraper_Windows_Emission.png", "Emission Color")
+    m_beacon = _mat("Mat_RoofBeacon", (1.0, 0.12, 0.10, 1.0), emission=(1.0, 0.12, 0.10, 1.0), emission_strength=10.0)
     bm = bmesh.new()
     if style == "stepped":
-        _box(bm, (0.0, 0.0, h * 0.35), (w, d, h * 0.70), 0)
-        _box(bm, (0.0, 0.0, h * 0.80), (w * 0.76, d * 0.76, h * 0.32), 0)
+        _box(bm, (0.0, 0.0, h * 0.35), (w, d, h * 0.70), 1)
+        _box(bm, (0.0, 0.0, h * 0.80), (w * 0.76, d * 0.76, h * 0.32), 1)
         _box(bm, (0.0, 0.0, h * 0.98), (w * 0.42, d * 0.42, h * 0.16), 0)
-        for fz in range(8, int(h * 0.68), 6):
-            for ox in (-w * 0.34, -w * 0.11, w * 0.11, w * 0.34):
-                _box(bm, (ox, -d * 0.5 - 0.12, fz), (w * 0.16, 0.20, 2.2), 1)
-                _box(bm, (ox, d * 0.5 + 0.12, fz), (w * 0.16, 0.20, 2.2), 1)
-            for oy in (-d * 0.30, 0.0, d * 0.30):
-                _box(bm, (-w * 0.5 - 0.12, oy, fz), (0.20, d * 0.20, 2.2), 1)
-                _box(bm, (w * 0.5 + 0.12, oy, fz), (0.20, d * 0.20, 2.2), 1)
+        # Architectural dark corner mullions
+        for sx in (-1.0, 1.0):
+            for sy in (-1.0, 1.0):
+                _box(bm, (sx * w * 0.5, sy * d * 0.5, h * 0.35), (1.4, 1.4, h * 0.71), 0)
     elif style == "hex":
-        _cyl(bm, (0.0, 0.0, h * 0.5), w * 0.58, w * 0.52, h, 0, segments=6)
-        for fz in range(10, int(h - 6), 8):
-            rad = (w * 0.58) * (1.0 - fz / (h * 8.0)) + 0.22
-            _cyl(bm, (0.0, 0.0, fz), rad, rad, 1.35, 1, segments=6)
+        _cyl(bm, (0.0, 0.0, h * 0.5), w * 0.58, w * 0.52, h, 1, segments=6)
+        _cyl(bm, (0.0, 0.0, h + 1.8), w * 0.50, w * 0.46, 3.6, 0, segments=6)
     else:
-        _box(bm, (0.0, 0.0, h * 0.5), (w, d, h), 0)
-        for fz in range(8, int(h - 4), 6):
-            for ox in (-w * 0.30, 0.0, w * 0.30):
-                _box(bm, (ox, -d * 0.5 - 0.12, fz), (w * 0.22, 0.18, 2.6), 1)
-                _box(bm, (ox, d * 0.5 + 0.12, fz), (w * 0.22, 0.18, 2.6), 1)
-        _box(bm, (0.0, 0.0, h + 1.4), (w * 0.96, d * 0.96, 0.55), 1)
-    _cyl(bm, (0.0, 0.0, h + 5.0), 0.35, 0.18, 9.0, 0, segments=6)
-    _box(bm, (0.0, 0.0, h + 9.6), (0.8, 0.8, 0.8), 2)
+        _box(bm, (0.0, 0.0, h * 0.5), (w, d, h), 1)
+        for sx in (-1.0, 1.0):
+            for sy in (-1.0, 1.0):
+                _box(bm, (sx * w * 0.5, sy * d * 0.5, h * 0.5), (1.2, 1.2, h + 1.0), 0)
+        _box(bm, (0.0, 0.0, h + 1.4), (w * 0.94, d * 0.94, 2.8), 0)
+    _apply_box_uv(bm, scale_u=0.036, scale_v=0.022)
+    _cyl(bm, (0.0, 0.0, h + 6.0), 0.35, 0.18, 9.0, 0, segments=6)
+    _box(bm, (0.0, 0.0, h + 10.6), (0.8, 0.8, 0.8), 2)
     _finish(name, bm, [m_body, m_win, m_beacon])
 
 

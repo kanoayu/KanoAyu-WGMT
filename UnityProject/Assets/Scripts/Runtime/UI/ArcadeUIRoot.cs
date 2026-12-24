@@ -97,7 +97,7 @@ namespace KanoAyuWGMT.UI
             switch (target)
             {
                 case ScreenState.Title:
-                    RaceDirector.Instance?.ReturnToGarage();
+                    try { RaceDirector.Instance?.ReturnToGarage(); } catch (Exception ex) { Debug.LogWarning($"[WGMT] Garage preview fallback: {ex.Message}"); }
                     BuildTitleView();
                     break;
                 case ScreenState.StorySelect:
@@ -107,7 +107,7 @@ namespace KanoAyuWGMT.UI
                     BuildStoryIntroView(_pendingEpisode, ResultOutcome.None);
                     break;
                 case ScreenState.CarCourseSelect:
-                    RaceDirector.Instance?.ReturnToGarage();
+                    try { RaceDirector.Instance?.ReturnToGarage(); } catch (Exception ex) { Debug.LogWarning($"[WGMT] Garage preview fallback: {ex.Message}"); }
                     BuildCarCourseView();
                     break;
                 case ScreenState.Options:
@@ -198,6 +198,7 @@ namespace KanoAyuWGMT.UI
 
             string api = GraphicsConfigurator.Instance != null ? GraphicsConfigurator.Instance.GetApiSummary() : SystemInfo.graphicsDeviceType.ToString();
             MakeText(root.transform, $"API: {api}   |   DRIVER: {SaveDataManager.Data.driverName}   |   KEYBOARD & GAMEPAD READY", 14, new Color(0.75f, 0.85f, 0.98f, 0.85f), TextAnchor.MiddleLeft, new Vector2(0.05f, 0.03f), new Vector2(0.54f, 0.09f));
+            Debug.Log("[WGMT] TitleView Ready");
         }
 
         // ------------------------------------------------------------------

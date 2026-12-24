@@ -30,8 +30,18 @@ namespace KanoAyuWGMT.Vehicle
 
         private void FixedUpdate()
         {
-            if (_car == null || _spline == null || !_car.ControlsEnabled)
+            if (_car == null || _spline == null)
             {
+                return;
+            }
+
+            if (!_car.ControlsEnabled)
+            {
+                _car.ThrottleInput = 0f;
+                _car.BrakeInput = 0f;
+                _car.SteerInput = 0f;
+                _car.HandbrakeInput = false;
+                _car.FlashInput = false;
                 return;
             }
 

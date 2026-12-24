@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using KanoAyuWGMT.Core;
 using KanoAyuWGMT.World;
@@ -26,6 +27,7 @@ namespace KanoAyuWGMT.Vehicle
         public bool IsScrapingWall { get; private set; }
         public bool JustShiftedUp { get; private set; }
         public bool JustBlowOff { get; private set; }
+        public bool IsReversing => SpeedMs < -0.5f;
 
         // Control inputs fed by Player InputHub or RivalAIDriver
         public float ThrottleInput { get; set; }
@@ -35,8 +37,11 @@ namespace KanoAyuWGMT.Vehicle
         public bool FlashInput { get; set; }
         public bool ControlsEnabled { get; set; } = true;
 
+        private static readonly List<ArcadeVehiclePhysics> _registry = new List<ArcadeVehiclePhysics>();
         private Rigidbody _rb;
         private HighwaySpline _spline;
+        private float _sparkThrottle;
+        private float _prevLateral;
         private float _prevDist;
         private float _prevBoost;
         private float _topSpeedMs;
@@ -51,7 +56,29 @@ namespace KanoAyuWGMT.Vehicle
             _rb = GetComponent<Rigidbody>();
             _rb.useGravity = false;
             _rb.isKinematic = true;
-            _rb.interpolation = RigidbodyInterpolation.Interpolate;
+            _rb.interpolation = RigidbodyInterpolation.None;
+            if (!_registry.Contains(this))
+            {
+                _registry.Add(this);
+            }
+        }
+
+        private void OnDestroy()
+        {
+            _registry.Remove(this);
+        }
+
+        private void OnDisable()
+        {
+            _registry.Remove(this);
+        }
+
+        private void OnEnable()
+        {
+            if (!_registry.Contains(this))
+            {
+                _registry.Add(this);
+            }
         }
 
         public void Configure(
@@ -93,6 +120,16 @@ namespace KanoAyuWGMT.Vehicle
             transform.position = pos;
             transform.rotation = Quaternion.LookRotation(s.Forward, s.Up);
             _headingYaw = Mathf.Atan2(s.Forward.x, s.Forward.z) * Mathf.Rad2Deg;
+
+            ThrottleInput = 0f;
+            BrakeInput = 0f;
+            SteerInput = 0f;
+            HandbrakeInput = false;
+            FlashInput = false;
+            _currentSteer = 0f;
+            _shiftCooldown = 0f;
+            _prevLateral = lateral;
+            _sparkThrottle = 0f;
 
             SpeedMs = 0f;
             SpeedKmh = 0f;
@@ -155,12 +192,22 @@ namespace KanoAyuWGMT.Vehicle
             float dt = Time.fixedDeltaTime;
             _shiftCooldown = Mathf.Max(0f, _shiftCooldown - dt);
 
+            if (!ControlsEnabled)
+            {
+                ThrottleInput = 0f;
+                BrakeInput = 0f;
+                SteerInput = 0f;
+                HandbrakeInput = false;
+                FlashInput = false;
+            }
+
             float thr = ControlsEnabled ? Mathf.Clamp01(ThrottleInput) : 0f;
-            float brk = ControlsEnabled ? Mathf.Clamp01(BrakeInput) : 0.85f;
+            float brk = ControlsEnabled ? Mathf.Clamp01(BrakeInput) : 0f;
             float str = ControlsEnabled ? Mathf.Clamp(SteerInput, -1f, 1f) : 0f;
 
             UpdateLongitudinal(thr, brk, dt, ControlsEnabled);
             UpdateSteeringAndPosition(str, dt);
+            ResolveCollisions(dt);
             UpdateDrivetrainAndVisuals(thr, brk, dt);
         }
 
@@ -282,11 +329,16 @@ namespace KanoAyuWGMT.Vehicle
             Vector3 forwardVec = Quaternion.Euler(0f, _headingYaw, 0f) * Vector3.forward;
             Vector3 nextPos = transform.position + forwardVec * (SpeedMs * dt);
 
-            float newDist = _spline.ProjectWorldPos(nextPos, SplineDistance, out float lat);
+            float newDist = _spline.ProjectWorldPos(nextPos, SplineDistance, out float lat, out float along);
             SplineSample s = _spline.SampleAtDistance(newDist);
+
+            along = Mathf.Clamp(along, -3f, 3f);
 
             // Clamp smoothly to Shuto concrete barriers with sparks & tangential scrape physics (no tumbling!)
             float maxLat = s.RoadWidth * 0.5f - 1.12f;
+
+            float maxLatStep = 0.4f * (dt / 0.02f);
+            lat = Mathf.Clamp(lat, _prevLateral - maxLatStep, _prevLateral + maxLatStep);
 
             if (Mathf.Abs(lat) > maxLat)
             {
@@ -303,7 +355,7 @@ namespace KanoAyuWGMT.Vehicle
                 VisualRig?.TriggerWallSparks(hitWorld);
             }
 
-            Vector3 alignedPos = s.Position + s.Right * lat;
+            Vector3 alignedPos = s.Position + s.Forward * along + s.Right * lat;
             Vector3 finalFwd = Quaternion.Euler(0f, _headingYaw, 0f) * Vector3.forward;
             Vector3 projFwd = Vector3.ProjectOnPlane(finalFwd, s.Up).normalized;
             if (projFwd.sqrMagnitude < 0.01f)
@@ -332,6 +384,148 @@ namespace KanoAyuWGMT.Vehicle
             _prevDist = newDist;
             SplineDistance = newDist;
             LateralOffset = lat;
+            _prevLateral = lat;
+        }
+
+        private void ResolveCollisions(float dt)
+        {
+            if (_sparkThrottle > 0f)
+            {
+                _sparkThrottle -= dt;
+            }
+
+            ResolveTraffic(dt);
+
+            for (int i = 0; i < _registry.Count; i++)
+            {
+                ArcadeVehiclePhysics other = _registry[i];
+                if (other == null || other == this || other._spline != _spline)
+                {
+                    continue;
+                }
+
+                ResolveCarCollision(other);
+            }
+        }
+
+        private void ResolveTraffic(float dt)
+        {
+            if (TrafficSpawner.Instance == null)
+            {
+                return;
+            }
+
+            IReadOnlyList<TrafficCarState> cars = TrafficSpawner.Instance.Cars;
+
+            for (int i = 0; i < cars.Count; i++)
+            {
+                TrafficCarState c = cars[i];
+                if (!c.IsActive)
+                {
+                    continue;
+                }
+
+                float dLon = WrappedDist(SplineDistance - c.Distance);
+                if (Mathf.Abs(dLon) >= 5.0f)
+                {
+                    continue;
+                }
+
+                float dLat = LateralOffset - c.LateralOffset;
+                if (Mathf.Abs(dLat) >= 2.4f)
+                {
+                    continue;
+                }
+
+                float targetLat = c.LateralOffset + Mathf.Sign(dLat == 0f ? 1f : dLat) * 2.4f;
+                float maxPush = 0.6f * (dt / 0.02f);
+                float deltaLat = Mathf.Clamp(targetLat - LateralOffset, -maxPush, maxPush);
+                ShiftLateral(deltaLat);
+
+                if (SpeedMs > c.SpeedMs + 0.5f)
+                {
+                    SpeedMs = Mathf.Max(c.SpeedMs + 0.5f, 0f);
+                    SpeedKmh = SpeedMs * 3.6f;
+                }
+
+                float worldDist = Vector3.Distance(transform.position, c.Transform.position);
+                if (worldDist < 3.2f && _sparkThrottle <= 0f)
+                {
+                    _sparkThrottle = 0.25f;
+                    VisualRig?.TriggerWallSparks(transform.position);
+                }
+            }
+        }
+
+        public void ResolveCarCollision(ArcadeVehiclePhysics other)
+        {
+            if (other == null || other == this)
+            {
+                return;
+            }
+
+            float dLon = WrappedDist(SplineDistance - other.SplineDistance);
+            if (Mathf.Abs(dLon) >= 4.5f)
+            {
+                return;
+            }
+
+            float dLat = LateralOffset - other.LateralOffset;
+            if (Mathf.Abs(dLat) >= 2.2f)
+            {
+                return;
+            }
+
+            float sign = dLat == 0f ? 1f : Mathf.Sign(dLat);
+            ShiftLateral(sign * 0.6f);
+
+            if (SpeedMs > other.SpeedMs)
+            {
+                SpeedMs = Mathf.Max(other.SpeedMs, 0f);
+                SpeedKmh = SpeedMs * 3.6f;
+            }
+        }
+
+        private void ShiftLateral(float deltaLat)
+        {
+            if (deltaLat == 0f)
+            {
+                return;
+            }
+
+            SplineSample s = _spline.SampleAtDistance(SplineDistance);
+            float maxLat = s.RoadWidth * 0.5f - 1.12f;
+            float newLat = Mathf.Clamp(LateralOffset + deltaLat, -maxLat, maxLat);
+            float applied = newLat - LateralOffset;
+
+            if (applied == 0f)
+            {
+                return;
+            }
+
+            transform.position += s.Right * applied;
+            LateralOffset = newLat;
+            _prevLateral = newLat;
+        }
+
+        private float WrappedDist(float d)
+        {
+            if (_spline == null || _spline.TotalLength <= 0f)
+            {
+                return d;
+            }
+
+            float half = _spline.TotalLength * 0.5f;
+            if (d < -half)
+            {
+                d += _spline.TotalLength;
+            }
+            else if (d > half)
+            {
+                d -= _spline.TotalLength;
+            }
+
+            return d;
         }
 
         private void UpdateDrivetrainAndVisuals(float thr, float brk, float dt)

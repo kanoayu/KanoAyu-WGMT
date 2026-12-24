@@ -11,11 +11,13 @@ namespace KanoAyuWGMT.Vehicle
         public float Distance;
         public float LateralOffset;
         public float SpeedMs;
+        public bool IsActive => Transform != null;
     }
 
     public class TrafficSpawner : MonoBehaviour
     {
         public static TrafficSpawner Instance { get; private set; }
+        public IReadOnlyList<TrafficCarState> Cars => _cars;
 
         private readonly List<TrafficCarState> _cars = new List<TrafficCarState>();
         private HighwaySpline _spline;

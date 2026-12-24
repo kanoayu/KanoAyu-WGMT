@@ -661,8 +661,15 @@ namespace KanoAyuWGMT.UI
             _tacho.BoostBar = p.BoostBar;
             _tacho.SetVerticesDirty();
 
-            _speedText.text = Mathf.RoundToInt(p.SpeedKmh).ToString();
-            _gearText.text = p.CurrentGear.ToString();
+            if (_speedText != null)
+            {
+                _speedText.text = Mathf.RoundToInt(p.SpeedKmh).ToString();
+            }
+
+            if (_gearText != null)
+            {
+                _gearText.text = p.IsReversing ? "R" : p.CurrentGear.ToString();
+            }
             _boostText.text = $"BOOST {(p.BoostBar >= 0f ? "+" : "")}{p.BoostBar:0.00} BAR";
 
             _timerText.text = FormatTime(rd.ElapsedTime);

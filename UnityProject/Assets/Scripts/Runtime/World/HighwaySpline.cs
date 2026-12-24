@@ -164,6 +164,11 @@ namespace KanoAyuWGMT.World
 
         public float ProjectWorldPos(Vector3 worldPos, float hintDistance, out float lateralOffset)
         {
+            return ProjectWorldPos(worldPos, hintDistance, out lateralOffset, out _);
+        }
+
+        public float ProjectWorldPos(Vector3 worldPos, float hintDistance, out float lateralOffset, out float alongOffset)
+        {
             int count = _samples.Count;
             int bestIdx = 0;
             float bestSq = float.MaxValue;
@@ -203,9 +208,9 @@ namespace KanoAyuWGMT.World
 
             SplineSample best = _samples[bestIdx];
             Vector3 delta = worldPos - best.Position;
-            float along = Vector3.Dot(delta, best.Forward);
+            alongOffset = Vector3.Dot(delta, best.Forward);
             lateralOffset = Vector3.Dot(delta, best.Right);
-            return WrapDistance(best.Distance + along);
+            return WrapDistance(best.Distance + alongOffset);
         }
 
         public float WrapDistance(float dist)

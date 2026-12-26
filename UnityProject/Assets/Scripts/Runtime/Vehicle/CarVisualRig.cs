@@ -17,7 +17,11 @@ namespace KanoAyuWGMT.Vehicle
 
         private ParticleSystem _afterfireParticles;
         private ParticleSystem _sparkParticles;
+        private Transform _bodyTiltTarget;
+        private Quaternion _bodyBaseRot = Quaternion.identity;
         private float _spinAngle;
+        private float _rollAngle;
+        private float _pitchAngle;
 
         public void InitializeFromModel(GameObject modelRoot, Color paintColor)
         {
@@ -35,9 +39,29 @@ namespace KanoAyuWGMT.Vehicle
 
             BindMaterials(modelRoot, paintColor);
             OrientModelForward(modelRoot);
+            _bodyTiltTarget = modelRoot.transform;
+            _bodyBaseRot = modelRoot.transform.localRotation;
+            _rollAngle = 0f;
+            _pitchAngle = 0f;
             BuildWheelPivots(modelRoot);
             AttachHeadlightBeams();
             AttachParticles();
+        }
+
+        public void UpdateBodyRoll(float steerNorm, float accelNorm, float dt)
+        {
+            if (_bodyTiltTarget == null)
+            {
+                return;
+            }
+
+            float targetRoll = Mathf.Clamp(-steerNorm * 2.8f, -3.4f, 3.4f);
+            float targetPitch = Mathf.Clamp(-accelNorm * 1.45f, -2.0f, 1.8f);
+            float damp = 1f - Mathf.Exp(-8.5f * dt);
+
+            _rollAngle = Mathf.Lerp(_rollAngle, targetRoll, damp);
+            _pitchAngle = Mathf.Lerp(_pitchAngle, targetPitch, damp);
+            _bodyTiltTarget.localRotation = Quaternion.Euler(_pitchAngle, 0f, _rollAngle) * _bodyBaseRot;
         }
 
         public void SetPaintColor(Color color)
@@ -175,9 +199,9 @@ namespace KanoAyuWGMT.Vehicle
                     }
                     else if (n.Contains("Mat_Glass"))
                     {
-                        if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", new Color(0.02f, 0.035f, 0.07f));
-                        if (m.HasProperty("_Metallic")) m.SetFloat("_Metallic", 0.45f);
-                        if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", 0.98f);
+                        if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", new Color(0.035f, 0.055f, 0.095f, 0.56f));
+                        if (m.HasProperty("_Metallic")) m.SetFloat("_Metallic", 0.32f);
+                        if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", 0.97f);
                     }
                 }
 

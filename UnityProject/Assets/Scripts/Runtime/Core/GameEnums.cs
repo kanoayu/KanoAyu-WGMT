@@ -162,4 +162,17 @@ namespace KanoAyuWGMT.Core
         NewRecord = 3,
         TimeFinish = 4
     }
+
+    public enum HandlingBalance
+    {
+        HandlingHG = 0,
+        BalancedB = 1,
+        DangerousDG = 2
+    }
+
+    public enum StartRollMode
+    {
+        StandingHold = 0,
+        RollingHighway = 1
+    }
 }

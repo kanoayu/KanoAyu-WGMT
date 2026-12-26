@@ -304,6 +304,62 @@ def _generate_skyline_and_signs(rng: np.random.Generator) -> None:
         dsl.line([(256 + math.cos(ang) * r0, 256 + math.sin(ang) * r0), (256 + math.cos(ang) * 270.0, 256 + math.sin(ang) * 270.0)], fill=(195, 232, 255, a), width=2)
     _save_tex(sl.filter(ImageFilter.GaussianBlur(radius=0.8)), "UI_SpeedLines.png")
 
+    # 14. WMMT-homage Yellow Express Delivery Box Truck Texture (1024x512)
+    tw, th = 1024, 512
+    truck = Image.new("RGB", (tw, th), (244, 198, 22))
+    dtr = ImageDraw.Draw(truck)
+    # Corrugated vertical panel ribs
+    for x in range(0, tw, 32):
+        dtr.rectangle([x, 0, x + 3, th], fill=(214, 168, 14))
+        dtr.rectangle([x + 3, 0, x + 6, th], fill=(252, 214, 58))
+    # Aluminum perimeter frame
+    dtr.rectangle([0, 0, tw, 24], fill=(196, 202, 212))
+    dtr.rectangle([0, th - 26, tw, th], fill=(176, 184, 196))
+    dtr.rectangle([0, 0, 20, th], fill=(190, 196, 206))
+    dtr.rectangle([tw - 20, 0, tw, th], fill=(190, 196, 206))
+    # Bold crimson express diagonal accent stripe
+    dtr.polygon([(20, 360), (tw - 20, 300), (tw - 20, 355), (20, 415)], fill=(208, 28, 32))
+    # Original cute round star-cat mascot medallion (left-center)
+    mx, my = 185, 208
+    dtr.ellipse([mx - 92, my - 92, mx + 92, my + 92], fill=(255, 248, 218), outline=(196, 36, 26), width=10)
+    dtr.polygon([(mx - 62, my - 46), (mx - 36, my - 94), (mx - 12, my - 56)], fill=(255, 168, 36), outline=(120, 48, 16))
+    dtr.polygon([(mx + 62, my - 46), (mx + 36, my - 94), (mx + 12, my - 56)], fill=(255, 168, 36), outline=(120, 48, 16))
+    dtr.ellipse([mx - 58, my - 52, mx + 58, my + 54], fill=(255, 214, 78), outline=(120, 48, 16), width=5)
+    dtr.ellipse([mx - 30, my - 18, mx - 12, my + 4], fill=(38, 26, 20))
+    dtr.ellipse([mx + 12, my - 18, mx + 30, my + 4], fill=(38, 26, 20))
+    dtr.arc([mx - 18, my + 4, mx + 18, my + 30], start=10, end=170, fill=(180, 42, 32), width=5)
+    # Express branding lettering
+    dtr.text((310, 96), "KANOAYU", font=_font(FONT_NUM, 112), fill=(196, 24, 28))
+    dtr.text((318, 214), "EXPRESS", font=_font(FONT_NUM, 78), fill=(26, 36, 56))
+    dtr.text((322, 304), "首都高深夜急便", font=_font(FONT_JP, 50), fill=(24, 34, 52))
+    # Rear/side red & white safety reflector tape along bottom edge
+    for x in range(28, tw - 28, 64):
+        dtr.rectangle([x, th - 58, x + 32, th - 36], fill=(232, 32, 28))
+        dtr.rectangle([x + 32, th - 58, x + 64, th - 36], fill=(244, 246, 248))
+    _save_tex(truck, "Truck_KanoAyuExpress_Albedo.png")
+
+    # 15. Rear Mid-Engine Bay Mechanical Texture (512x512)
+    ew, eh = 512, 512
+    eng = Image.new("RGB", (ew, eh), (18, 20, 24))
+    de = ImageDraw.Draw(eng)
+    # Carbon weave side walls
+    for y in range(0, eh, 16):
+        for x in range(0, ew, 16):
+            de.rectangle([x, y, x + 15, y + 7], fill=(28, 30, 36) if ((x + y) // 16) % 2 == 0 else (20, 22, 26))
+    # Twin crimson Ferrari-style crackle valve covers
+    de.rounded_rectangle([62, 76, 198, 430], radius=16, fill=(176, 22, 24), outline=(228, 232, 238), width=4)
+    de.rounded_rectangle([314, 76, 450, 430], radius=16, fill=(176, 22, 24), outline=(228, 232, 238), width=4)
+    # Silver intake plenum ribs & runners across center
+    de.rounded_rectangle([206, 62, 306, 444], radius=12, fill=(168, 174, 184), outline=(88, 94, 104), width=4)
+    for ry in range(96, 420, 52):
+        de.rectangle([168, ry, 344, ry + 18], fill=(208, 214, 224))
+        de.ellipse([104, ry + 2, 124, ry + 22], fill=(214, 220, 228))
+        de.ellipse([388, ry + 2, 408, ry + 22], fill=(214, 220, 228))
+    # Twin X-brace aluminum strut bars
+    de.line([(20, 36), (492, 476)], fill=(210, 216, 224), width=10)
+    de.line([(492, 36), (20, 476)], fill=(210, 216, 224), width=10)
+    _save_tex(eng, "Engine_Bay_Mechanical_Albedo.png")
+
 
 def _write_wav(path: str, samples: np.ndarray) -> None:
     peak = np.max(np.abs(samples)) + 1e-6

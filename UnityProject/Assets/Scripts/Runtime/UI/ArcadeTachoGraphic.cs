@@ -9,51 +9,63 @@ namespace KanoAyuWGMT.UI
         public float RpmNormalized = 0.25f;
         public float BoostBar = 0.5f;
 
-        private const float StartDeg = 215f;
-        private const float SweepDeg = 250f;
+        public const float StartDeg = 225f;
+        public const float SweepDeg = 270f;
 
         protected override void OnPopulateMesh(VertexHelper vh)
         {
             vh.Clear();
             Rect r = rectTransform.rect;
             Vector2 center = r.center;
-            float radius = Mathf.Min(r.width, r.height) * 0.45f;
+            float radius = Mathf.Min(r.width, r.height) * 0.46f;
 
-            // Dark metallic dial backdrop circle
-            AddDisc(vh, center, radius * 1.04f, new Color32(10, 14, 24, 225), 36);
-            AddArc(vh, center, radius * 0.96f, radius * 1.02f, StartDeg, StartDeg - SweepDeg, new Color32(45, 70, 115, 190), 36);
+            // Brushed metallic outer silver bezel ring (authentic WMMT analog dial!)
+            AddDisc(vh, center, radius * 1.07f, new Color32(18, 22, 30, 240), 40);
+            AddArc(vh, center, radius * 0.96f, radius * 1.06f, 0f, 360f, new Color32(198, 206, 218, 245), 40);
+            AddArc(vh, center, radius * 0.93f, radius * 0.97f, 0f, 360f, new Color32(72, 82, 98, 255), 36);
 
-            // Redline zone (last 20%)
-            float redStart = StartDeg - SweepDeg * 0.80f;
+            // Deep charcoal analog dial face
+            AddDisc(vh, center, radius * 0.93f, new Color32(14, 17, 24, 242), 36);
+
+            // Subtle inner white/silver gauge track & redline zone (7..9)
+            float redStart = StartDeg - SweepDeg * (7f / 9f);
             float redEnd = StartDeg - SweepDeg;
-            AddArc(vh, center, radius * 0.82f, radius * 0.93f, redStart, redEnd, new Color32(255, 42, 62, 235), 14);
+            AddArc(vh, center, radius * 0.85f, radius * 0.90f, StartDeg, redStart, new Color32(210, 220, 232, 165), 24);
+            AddArc(vh, center, radius * 0.84f, radius * 0.91f, redStart, redEnd, new Color32(242, 38, 48, 245), 14);
 
-            // Active glowing RPM sweep arc
-            float clampedRpm = Mathf.Clamp01(RpmNormalized);
-            float activeEnd = StartDeg - SweepDeg * clampedRpm;
-            Color32 arcCol = clampedRpm > 0.82f ? new Color32(255, 58, 72, 245) : new Color32(46, 208, 255, 240);
-            AddArc(vh, center, radius * 0.83f, radius * 0.92f, StartDeg, activeEnd, arcCol, 28);
-
-            // Turbo boost arc nested along inner ring
+            // Companion boost pressure bar arc at lower center
             float boostNorm = Mathf.Clamp01((BoostBar + 0.8f) / 2.8f);
-            float bEnd = StartDeg - 135f * boostNorm;
-            AddArc(vh, center, radius * 0.68f, radius * 0.74f, StartDeg, bEnd, new Color32(255, 176, 40, 235), 20);
+            AddArc(vh, center, radius * 0.44f, radius * 0.50f, 225f, 315f, new Color32(42, 52, 68, 220), 16);
+            AddArc(vh, center, radius * 0.44f, radius * 0.50f, 225f, Mathf.Lerp(225f, 315f, boostNorm), new Color32(52, 204, 255, 245), 16);
 
-            // Tick marks every 10%
-            for (int i = 0; i <= 10; i++)
+            // Major (0..9) & minor half ticks
+            for (int i = 0; i <= 18; i++)
             {
-                float aDeg = StartDeg - SweepDeg * (i / 10f);
+                bool major = (i % 2 == 0);
+                float aDeg = StartDeg - SweepDeg * (i / 18f);
                 float a = aDeg * Mathf.Deg2Rad;
                 Vector2 dir = new Vector2(Mathf.Cos(a), Mathf.Sin(a));
-                Color32 tc = i >= 8 ? new Color32(255, 68, 82, 255) : new Color32(215, 235, 255, 235);
-                AddLine(vh, center + dir * (radius * 0.76f), center + dir * (radius * 0.95f), i % 2 == 0 ? 3.5f : 2.0f, tc);
+                bool isRed = i >= 14;
+                Color32 tc = isRed ? new Color32(255, 62, 68, 255) : new Color32(236, 242, 248, 250);
+                float rIn = major ? radius * 0.72f : radius * 0.79f;
+                AddLine(vh, center + dir * rIn, center + dir * (radius * 0.90f), major ? 3.2f : 1.6f, tc);
             }
 
-            // Glowing needle
-            float nRad = activeEnd * Mathf.Deg2Rad;
+            // Shift-up lamp near bottom-right when near redline
+            float clampedRpm = Mathf.Clamp01(RpmNormalized);
+            bool shiftFlash = clampedRpm > 0.87f && (Mathf.Sin(Time.unscaledTime * 22f) > -0.1f);
+            AddDisc(vh, center + new Vector2(radius * 0.24f, -radius * 0.32f), radius * 0.08f, shiftFlash ? new Color32(255, 58, 42, 255) : new Color32(58, 26, 26, 220), 12);
+
+            // Physical tapered analog pointer needle (white-hot core + red glow tip)
+            float activeDeg = StartDeg - SweepDeg * clampedRpm;
+            float nRad = activeDeg * Mathf.Deg2Rad;
             Vector2 nDir = new Vector2(Mathf.Cos(nRad), Mathf.Sin(nRad));
-            AddLine(vh, center - nDir * (radius * 0.14f), center + nDir * (radius * 0.90f), 4.5f, new Color32(255, 80, 62, 255));
-            AddDisc(vh, center, radius * 0.11f, new Color32(28, 36, 52, 255), 14);
+            AddLine(vh, center - nDir * (radius * 0.16f), center + nDir * (radius * 0.86f), 5.6f, new Color32(255, 56, 48, 210));
+            AddLine(vh, center - nDir * (radius * 0.10f), center + nDir * (radius * 0.83f), 2.6f, new Color32(255, 248, 244, 255));
+
+            // Metallic center hub cap
+            AddDisc(vh, center, radius * 0.14f, new Color32(180, 190, 206, 255), 16);
+            AddDisc(vh, center, radius * 0.09f, new Color32(28, 32, 42, 255), 14);
         }
 
         private static void AddDisc(VertexHelper vh, Vector2 c, float rad, Color32 col, int segs)

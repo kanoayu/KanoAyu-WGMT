@@ -173,19 +173,22 @@ namespace KanoAyuWGMT.Editor
             save.selectedColorHex = "#0C66D4";
             save.selectedCourse = (int)CourseId.WanganBayshore;
             save.selectedTuning = (int)TuningTier.WanganMax840;
+            save.storyStepTunePs = 840;
             save.partnerCharId = "char_protagonist";
 
-            // 5. 湾岸線 324 km/h 深夜バトル（お台場大橋＆東京夜景スカイラインに向けて全開！）
+            // 5. 湾岸線 324 km/h 深夜バトル（湾岸ミッドナイト風ローアングル＋黄色トラック＋ライバル頭上マーカー！）
             StoryEpisodeEntry ep12 = GameDataCatalog.GetEpisode(12);
             race.StartStoryRace(ep12);
             ui.NavigateTo(ScreenState.Racing);
-            StageRacePose(race, world.ActiveSpline, 224f, -2.0f, 240f, 2.2f, 324f, 6, 7850f, 1.92f, 42.186f);
+            StageRacePose(race, world.ActiveSpline, 224f, 0.2f, 258f, -2.0f, 324f, 6, 7850f, 1.92f, 24.116f);
             SetProp(race, "Phase", RacePhase.Active);
-            SetProp(race, "GapMeters", -16.0f);
-            SetProp(race, "RemainingMeters", 1840f);
-            SetProp(race, "ElapsedTime", 42.186f);
-            race.TriggerCutIn("char_protagonist", "「きゃーっ！300キロ突破！視界が流れてく〜！」", 5.0f);
-            PositionChaseCamera(mainCam, race.PlayerVehicle.transform, new Vector3(-0.35f, 1.95f, -5.8f), new Vector3(0.4f, 1.25f, 18f), 74f);
+            SetProp(race, "GapMeters", -34.0f);
+            SetProp(race, "RemainingMeters", 4180f);
+            SetProp(race, "RemainingTimeSec", 275f);
+            SetProp(race, "ElapsedTime", 24.116f);
+            StageYellowTruckAhead(world.ActiveSpline, 272f, 2.8f);
+            race.TriggerCutIn("char_protagonist", "「きゃーっ！300キロとっぱー！目がきらきらしちゃう〜！」", 5.0f);
+            PositionChaseCamera(mainCam, race.PlayerVehicle.transform, new Vector3(0f, 1.48f, -4.45f), new Vector3(0f, 0.90f, 16f), 58f);
             world.UpdateRollingLights();
             InvokeMethod(ui, "UpdateRaceHud");
             SaveComposited(mainCam, uiCam, ui, rt3d, rtBlack, rtWhite, "05_Race_Wangan_320kmh_HUD.png");
@@ -194,16 +197,18 @@ namespace KanoAyuWGMT.Editor
             save.selectedCarId = "toyota_levin_ae86";
             save.selectedColorHex = "#F2F2F0";
             save.selectedCourse = (int)CourseId.C1Inner;
+            save.storyStepTunePs = 600;
             StoryEpisodeEntry ep3 = GameDataCatalog.GetEpisode(3);
             race.StartStoryRace(ep3);
             ui.NavigateTo(ScreenState.Racing);
-            StageRacePose(race, world.ActiveSpline, 118f, -1.8f, 130f, 1.9f, 198f, 4, 7120f, 0.85f, 21.402f);
+            StageRacePose(race, world.ActiveSpline, 118f, -1.6f, 134f, 1.6f, 198f, 4, 7120f, 0.85f, 21.402f);
             SetProp(race, "Phase", RacePhase.Active);
-            SetProp(race, "GapMeters", -12.0f);
+            SetProp(race, "GapMeters", -16.0f);
             SetProp(race, "RemainingMeters", 2420f);
+            SetProp(race, "RemainingTimeSec", 184f);
             SetProp(race, "ElapsedTime", 21.402f);
-            race.TriggerCutIn("char_ep03", "「ふふん！私のFDの加速、追いつけるもんなら追いついて！」", 5.0f);
-            PositionChaseCamera(mainCam, race.PlayerVehicle.transform, new Vector3(1.1f, 2.0f, -6.0f), new Vector3(-0.2f, 1.35f, 20f), 68f);
+            race.TriggerCutIn("char_ep03", "「ふふん♪ わたしのきいろいFD、おいかけられるかな〜？」", 5.0f);
+            PositionChaseCamera(mainCam, race.PlayerVehicle.transform, new Vector3(0.45f, 1.52f, -4.55f), new Vector3(-0.15f, 0.92f, 16f), 58f);
             world.UpdateRollingLights();
             InvokeMethod(ui, "UpdateRaceHud");
             SaveComposited(mainCam, uiCam, ui, rt3d, rtBlack, rtWhite, "06_Race_C1_TokyoTower_Battle.png");
@@ -218,12 +223,23 @@ namespace KanoAyuWGMT.Editor
             SetProp(race, "Phase", RacePhase.Active);
             SetProp(race, "GapMeters", -26.0f);
             SetProp(race, "RemainingMeters", 4580f);
+            SetProp(race, "RemainingTimeSec", 262f);
             SetProp(race, "ElapsedTime", 11.842f);
             SetProp(race, "ActiveCutInTimer", 0f);
             PositionChaseCamera(mainCam, race.PlayerVehicle.transform, new Vector3(0f, 1.18f, 0.45f), new Vector3(0f, 1.65f, 34f), 78f);
             world.UpdateRollingLights();
             InvokeMethod(ui, "UpdateRaceHud");
             SaveComposited(mainCam, uiCam, ui, rt3d, rtBlack, rtWhite, "07_Race_Tollgate_BonnetView.png");
+        }
+
+        private static void StageYellowTruckAhead(HighwaySpline spline, float dist, float lat)
+        {
+            GameObject prefab = Resources.Load<GameObject>("Prefabs/Environment/Traffic_DeliveryTruck");
+            if (prefab == null || spline == null) return;
+            GameObject go = UnityEngine.Object.Instantiate(prefab);
+            SplineSample s = spline.SampleAtDistance(dist);
+            go.transform.position = s.Position + s.Right * lat;
+            go.transform.rotation = Quaternion.LookRotation(s.Forward, s.Up);
         }
 
         private static void StageRacePose(

@@ -65,6 +65,11 @@ namespace KanoAyuWGMT.Vehicle
                 go.transform.position = s.Position + s.Right * lat;
                 go.transform.rotation = Quaternion.LookRotation(s.Forward, s.Up);
 
+                if (!useTruck)
+                {
+                    ApplySedanColor(go, i);
+                }
+
                 _cars.Add(new TrafficCarState
                 {
                     Transform = go.transform,
@@ -73,6 +78,35 @@ namespace KanoAyuWGMT.Vehicle
                     SpeedMs = useTruck ? 22.0f : 27.5f,
                     IsTruck = useTruck
                 });
+            }
+        }
+
+        private static void ApplySedanColor(GameObject sedan, int index)
+        {
+            Color[] palette =
+            {
+                new Color(0.76f, 0.80f, 0.85f),
+                new Color(0.92f, 0.93f, 0.95f),
+                new Color(0.10f, 0.14f, 0.24f),
+                new Color(0.22f, 0.24f, 0.28f),
+                new Color(0.48f, 0.10f, 0.12f),
+                new Color(0.92f, 0.72f, 0.14f),
+            };
+            Color col = palette[index % palette.Length];
+
+            foreach (Renderer r in sedan.GetComponentsInChildren<Renderer>(true))
+            {
+                Material[] mats = r.materials;
+                for (int i = 0; i < mats.Length; i++)
+                {
+                    Material m = mats[i];
+                    if (m != null && (m.name.Contains("_Primary") || m.name.Contains("Mat_SedanBody")))
+                    {
+                        if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", col);
+                        m.color = col;
+                    }
+                }
+                r.materials = mats;
             }
         }
 

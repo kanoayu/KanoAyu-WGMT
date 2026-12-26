@@ -25,7 +25,10 @@ namespace KanoAyuWGMT.Race
         public float CountdownTimer { get; private set; }
         public float ElapsedTime { get; private set; }
         public float RemainingMeters { get; private set; }
+        public float RemainingTimeSec { get; private set; } = 275f;
+        public float TimeExtendToastTimer { get; private set; }
         public float GapMeters { get; private set; }
+        public HandlingBalance ActiveBalance { get; private set; } = HandlingBalance.BalancedB;
         public float Sector1Time { get; private set; }
         public float Sector2Time { get; private set; }
         public float Sector3Time { get; private set; }
@@ -194,14 +197,20 @@ namespace KanoAyuWGMT.Race
             _vehiclesRoot.transform.SetParent(transform, false);
 
             ActivePlayerCarSpec = GameDataCatalog.GetCar(playerCarId);
-            PlayerVehicle = SpawnPhysicsCar(ActivePlayerCarSpec, playerColor, tier, trans, spline, 0f, -2.6f, "PlayerCar");
+            ActiveBalance = (HandlingBalance)Mathf.Clamp(SaveDataManager.Data.selectedBalance, 0, 2);
+            float rollKmh = ActiveCourse == CourseId.WanganBayshore ? 124f : 108f;
+
+            PlayerVehicle = SpawnPhysicsCar(ActivePlayerCarSpec, playerColor, tier, trans, spline, 20f, -2.4f, "PlayerCar");
+            PlayerVehicle.SetBalance(ActiveBalance);
             ZeroInputs(PlayerVehicle);
+            PlayerVehicle.StartRolling(rollKmh, 3);
 
             if (!string.IsNullOrEmpty(rivalCarId))
             {
                 ActiveRivalCarSpec = GameDataCatalog.GetCar(rivalCarId);
-                RivalVehicle = SpawnPhysicsCar(ActiveRivalCarSpec, rivalColor, tier, TransmissionMode.Automatic, spline, 8f, 2.6f, "RivalCar");
+                RivalVehicle = SpawnPhysicsCar(ActiveRivalCarSpec, rivalColor, tier, TransmissionMode.Automatic, spline, 29f, 2.4f, "RivalCar");
                 ZeroInputs(RivalVehicle);
+                RivalVehicle.StartRolling(rollKmh, 3);
                 RivalAIDriver ai = RivalVehicle.gameObject.AddComponent<RivalAIDriver>();
                 ai.Initialize(RivalVehicle, PlayerVehicle, spline, diff, 2.4f);
             }
@@ -224,6 +233,8 @@ namespace KanoAyuWGMT.Race
             Sector2Time = 0f;
             Sector3Time = 0f;
             RemainingMeters = _courseRaceLen;
+            RemainingTimeSec = ActiveCourse == CourseId.WanganBayshore ? 275f : 195f;
+            TimeExtendToastTimer = 0f;
             GapMeters = 0f;
             LastOutcome = ResultOutcome.None;
             _triggered300CutIn = false;
@@ -242,6 +253,11 @@ namespace KanoAyuWGMT.Race
             if (ActiveCutInTimer > 0f)
             {
                 ActiveCutInTimer = Mathf.Max(0f, ActiveCutInTimer - Time.deltaTime);
+            }
+
+            if (TimeExtendToastTimer > 0f)
+            {
+                TimeExtendToastTimer = Mathf.Max(0f, TimeExtendToastTimer - Time.deltaTime);
             }
 
             if (Phase == RacePhase.Garage)
@@ -277,12 +293,13 @@ namespace KanoAyuWGMT.Race
             TrafficSpawner.Instance?.TickTraffic(Time.deltaTime);
 
             ElapsedTime += Time.deltaTime;
+            RemainingTimeSec = Mathf.Max(0f, RemainingTimeSec - Time.deltaTime);
             RemainingMeters = Mathf.Max(0f, _courseRaceLen - PlayerVehicle.TotalProgressMeters);
             TrackSectors();
             UpdateBattleDynamics();
             AudioDirector.Instance?.UpdateVehicleAudio(PlayerVehicle, Time.deltaTime);
 
-            if (PlayerVehicle.TotalProgressMeters >= _courseRaceLen)
+            if (PlayerVehicle.TotalProgressMeters >= _courseRaceLen || RemainingTimeSec <= 0f)
             {
                 FinishRace();
             }
@@ -360,8 +377,22 @@ namespace KanoAyuWGMT.Race
         private void TrackSectors()
         {
             float p = PlayerVehicle.TotalProgressMeters;
-            if (Sector1Time <= 0f && p >= _courseRaceLen * 0.333f) Sector1Time = ElapsedTime;
-            if (Sector2Time <= 0f && p >= _courseRaceLen * 0.666f) Sector2Time = ElapsedTime;
+            if (Sector1Time <= 0f && p >= _courseRaceLen * 0.333f)
+            {
+                Sector1Time = ElapsedTime;
+                RemainingTimeSec += 25f;
+                TimeExtendToastTimer = 2.4f;
+                AudioDirector.Instance?.PlaySfx("UI_Confirm", 0.9f);
+            }
+
+            if (Sector2Time <= 0f && p >= _courseRaceLen * 0.666f)
+            {
+                Sector2Time = ElapsedTime;
+                RemainingTimeSec += 25f;
+                TimeExtendToastTimer = 2.4f;
+                AudioDirector.Instance?.PlaySfx("UI_Confirm", 0.9f);
+            }
+
             if (Sector3Time <= 0f && p >= _courseRaceLen) Sector3Time = ElapsedTime;
         }
 
@@ -390,10 +421,10 @@ namespace KanoAyuWGMT.Race
 
             GapMeters = PlayerVehicle.TotalProgressMeters - RivalVehicle.TotalProgressMeters;
 
-            // WMMT-style slipstream boost when chasing directly behind rival
-            if (GapMeters < -4f && GapMeters > -48f && Mathf.Abs(PlayerVehicle.LateralOffset - RivalVehicle.LateralOffset) < 2.8f)
+            // WMMT-style slipstream draft boost when chasing directly behind rival
+            if (GapMeters < -3f && GapMeters > -52f && Mathf.Abs(PlayerVehicle.LateralOffset - RivalVehicle.LateralOffset) < 2.8f)
             {
-                PlayerVehicle.SetSlipstreamBoost(4.5f);
+                PlayerVehicle.SetSlipstreamBoost(6.2f);
             }
 
             if (_wasBehind && GapMeters > 6f && !_triggeredOvertakeCutIn)
@@ -433,7 +464,7 @@ namespace KanoAyuWGMT.Race
             }
             else
             {
-                bool won = RivalVehicle == null || GapMeters >= 0f;
+                bool won = RemainingTimeSec > 0f && (RivalVehicle == null || GapMeters >= 0f);
                 LastOutcome = won ? ResultOutcome.Victory : ResultOutcome.Defeat;
 
                 if (won && ActiveMode == GameModeType.Story && ActiveEpisode != null)

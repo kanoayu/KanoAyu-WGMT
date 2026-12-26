@@ -25,7 +25,7 @@ def _font(path: str, size: int) -> ImageFont.FreeTypeFont:
 
 def build_eyecatch() -> None:
     w, h = 1920, 1080
-    bg_path = os.path.join(OUT_DIR, "05_Race_Wangan_320kmh_HUD.png")
+    bg_path = os.path.join(OUT_DIR, "07_Race_Tollgate_BonnetView.png")
     if os.path.exists(bg_path):
         bg = Image.open(bg_path).convert("RGBA").resize((w, h), Image.LANCZOS)
         # Subtle dark blue gradient veil on left for crisp logo readability

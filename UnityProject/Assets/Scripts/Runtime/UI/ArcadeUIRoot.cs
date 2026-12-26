@@ -23,21 +23,32 @@ namespace KanoAyuWGMT.UI
         private GameObject _activePanel;
         private GameObject _hudPanel;
 
-        // Live Race HUD widgets
+        // Live Race HUD widgets (Authentic WMMT layout)
         private ArcadeTachoGraphic _tacho;
-        private BattleBarGraphic _battleBar;
+        private WmmtShiftGateGraphic _shiftGate;
+        private TurnSignGraphic _turnSign;
         private MinimapGraphic _minimap;
         private Text _speedText;
         private Text _gearText;
-        private Text _boostText;
+        private Text _specText;
+        private Text _driverHudText;
+        private Text _transModeText;
         private Text _timerText;
-        private Text _remainText;
+        private Text _remainDistText;
+        private Text _timeLeftText;
         private Text _gapText;
+        private Text _gapLabelText;
+        private Text _rivalCarPlateText;
+        private Text _rivalNameHudText;
         private Text _countdownText;
+        private Text _extendToastText;
+        private RawImage _hudPartnerFace;
         private RawImage _hudRivalFace;
+        private GameObject _rivalBox;
+        private RectTransform _rivalMarker;
+        private Text _rivalMarkerText;
         private GameObject _cutInBanner;
         private RawImage _cutInFace;
-        private Text _cutInName;
         private Text _cutInQuote;
 
         // Selection state
@@ -386,7 +397,7 @@ namespace KanoAyuWGMT.UI
             });
 
             TransmissionMode tm = (TransmissionMode)save.selectedTransmission;
-            MakeArcadeButton(left.transform, $"GEARBOX: {tm.ToString().ToUpperInvariant()} (AT / MT 切替)", new Vector2(0.06f, 0.43f), new Vector2(0.94f, 0.54f), CyanAccent, () =>
+            MakeArcadeButton(left.transform, $"GEARBOX: {tm.ToString().ToUpperInvariant()} (AT / MT 切替)", new Vector2(0.06f, 0.44f), new Vector2(0.94f, 0.54f), CyanAccent, () =>
             {
                 PlayClick();
                 save.selectedTransmission = (save.selectedTransmission + 1) % 2;
@@ -394,9 +405,19 @@ namespace KanoAyuWGMT.UI
                 NavigateTo(ScreenState.CarCourseSelect);
             });
 
+            string[] balLabels = { "HG (コーナリング重視)", "B (バランス)", "DG (湾岸最高速重視)" };
+            int balIdx = Mathf.Clamp(save.selectedBalance, 0, 2);
+            MakeArcadeButton(left.transform, $"SETTING: {balLabels[balIdx]}", new Vector2(0.06f, 0.32f), new Vector2(0.94f, 0.42f), new Color(0.95f, 0.44f, 0.66f), () =>
+            {
+                PlayClick();
+                save.selectedBalance = (save.selectedBalance + 1) % 3;
+                SaveDataManager.Save();
+                NavigateTo(ScreenState.CarCourseSelect);
+            });
+
             CourseId cid = (CourseId)save.selectedCourse;
             CourseDescriptor cd = CourseLayouts.GetInfo(cid);
-            MakeArcadeButton(left.transform, $"COURSE: {cd.DisplayName}", new Vector2(0.06f, 0.28f), new Vector2(0.94f, 0.40f), cd.ThemeColor, () =>
+            MakeArcadeButton(left.transform, $"COURSE: {cd.DisplayName}", new Vector2(0.06f, 0.20f), new Vector2(0.94f, 0.30f), cd.ThemeColor, () =>
             {
                 PlayClick();
                 save.selectedCourse = (save.selectedCourse + 1) % 3;
@@ -406,7 +427,7 @@ namespace KanoAyuWGMT.UI
 
             float best = SaveDataManager.GetBestTime(cid);
             string bestStr = best > 0f ? FormatTime(best) : "--:--.---";
-            MakeText(left.transform, $"コースベスト: {bestStr}   |   {cd.Subtitle}", 15, new Color(0.85f, 0.92f, 1.0f), TextAnchor.MiddleLeft, new Vector2(0.06f, 0.14f), new Vector2(0.94f, 0.24f));
+            MakeText(left.transform, $"コースベスト: {bestStr}   |   {cd.Subtitle}", 15, new Color(0.85f, 0.92f, 1.0f), TextAnchor.MiddleLeft, new Vector2(0.06f, 0.08f), new Vector2(0.94f, 0.18f));
 
             MakeArcadeButton(root.transform, "BACK  |  戻る", new Vector2(0.04f, 0.05f), new Vector2(0.28f, 0.15f), new Color(0.55f, 0.65f, 0.8f), () =>
             {
@@ -602,48 +623,134 @@ namespace KanoAyuWGMT.UI
         }
 
         // ------------------------------------------------------------------
-        // SCREEN 6: RACE HUD (Vector Tacho + Battle Bar + Minimap + Girl Cut-In)
+        // SCREEN 6: AUTHENTIC WMMT RACE HUD
         // ------------------------------------------------------------------
         private void BuildRaceHud()
         {
             _hudPanel = MakePanel("RaceHudPanel", autoReplace: false);
 
-            // Top-center WMMT-style dual-wing battle bar + remaining distance
-            _battleBar = new GameObject("BattleBar", typeof(RectTransform), typeof(BattleBarGraphic)).GetComponent<BattleBarGraphic>();
-            _battleBar.transform.SetParent(_hudPanel.transform, false);
-            SetAnchors(_battleBar.rectTransform, new Vector2(0.30f, 0.89f), new Vector2(0.70f, 0.945f));
+            // 1. TOP-LEFT: "till goal" + huge slanted km + metallic TOTAL TIME pill
+            AddOutline(MakeText(_hudPanel.transform, "till goal", 21, Color.white, TextAnchor.LowerLeft, new Vector2(0.032f, 0.925f), new Vector2(0.24f, 0.975f), useNumFont: true));
+            _remainDistText = AddOutline(MakeText(_hudPanel.transform, "11.7", 52, Color.white, TextAnchor.MiddleLeft, new Vector2(0.032f, 0.840f), new Vector2(0.200f, 0.935f), useNumFont: true));
+            AddOutline(MakeText(_hudPanel.transform, "km", 28, Color.white, TextAnchor.LowerLeft, new Vector2(0.155f, 0.850f), new Vector2(0.24f, 0.915f), useNumFont: true));
 
-            _gapText = MakeText(_hudPanel.transform, "GAP 0.0m", 19, Color.white, TextAnchor.MiddleCenter, new Vector2(0.34f, 0.84f), new Vector2(0.66f, 0.89f), useNumFont: true);
-            _remainText = MakeText(_hudPanel.transform, "残り 3.60 km", 22, AmberAccent, TextAnchor.MiddleRight, new Vector2(0.73f, 0.88f), new Vector2(0.97f, 0.95f));
-            _timerText = MakeText(_hudPanel.transform, "00:00.000", 26, CyanAccent, TextAnchor.MiddleLeft, new Vector2(0.03f, 0.88f), new Vector2(0.28f, 0.95f), useNumFont: true);
+            // Flat sibling text inside ttRim so sub-box never occludes Unity Canvas label ordering
+            MakeSolidBox(_hudPanel.transform, new Vector2(0.024f, 0.778f), new Vector2(0.205f, 0.842f), new Color(0.76f, 0.82f, 0.90f, 0.94f));
+            MakeSolidBox(_hudPanel.transform, new Vector2(0.027f, 0.812f), new Vector2(0.202f, 0.839f), new Color(0.14f, 0.17f, 0.23f, 0.95f));
+            MakeSolidBox(_hudPanel.transform, new Vector2(0.027f, 0.781f), new Vector2(0.202f, 0.810f), new Color(0.05f, 0.07f, 0.11f, 0.97f));
+            MakeText(_hudPanel.transform, "TOTAL TIME", 11, Color.white, TextAnchor.MiddleCenter, new Vector2(0.028f, 0.812f), new Vector2(0.201f, 0.840f), useNumFont: true).horizontalOverflow = HorizontalWrapMode.Overflow;
+            _timerText = MakeText(_hudPanel.transform, "00' 00\" 000", 16, new Color(0.94f, 0.99f, 1.0f), TextAnchor.MiddleCenter, new Vector2(0.028f, 0.780f), new Vector2(0.201f, 0.812f), useNumFont: true);
+            _remainDistText.verticalOverflow = VerticalWrapMode.Overflow;
+            _remainDistText.horizontalOverflow = HorizontalWrapMode.Overflow;
+            _timerText.verticalOverflow = VerticalWrapMode.Overflow;
+            _timerText.horizontalOverflow = HorizontalWrapMode.Overflow;
 
-            // Rival portrait mini-badge near top-center
-            _hudRivalFace = MakeRawImage(_hudPanel.transform, null, new Vector2(0.23f, 0.84f), new Vector2(0.295f, 0.96f), true);
+            // 2. TOP-CENTER: Iconic Blue/Red Highway Turn-Direction Sign
+            _turnSign = new GameObject("TurnSign", typeof(RectTransform), typeof(TurnSignGraphic)).GetComponent<TurnSignGraphic>();
+            _turnSign.transform.SetParent(_hudPanel.transform, false);
+            SetAnchors(_turnSign.rectTransform, new Vector2(0.458f, 0.720f), new Vector2(0.542f, 0.865f));
+            _turnSign.raycastTarget = false;
 
-            // Bottom-left minimap
+            _extendToastText = AddOutline(MakeText(_hudPanel.transform, "", 28, AmberAccent, TextAnchor.MiddleCenter, new Vector2(0.32f, 0.65f), new Vector2(0.68f, 0.72f), useNumFont: true));
+
+            // 3. TOP-RIGHT: Framed Partner/Rival Pair Box + Car Model Plate + ADVANTAGE gap + VS BATTLE badge
+            _rivalBox = new GameObject("RivalHudBox", typeof(RectTransform));
+            _rivalBox.transform.SetParent(_hudPanel.transform, false);
+            SetAnchors(_rivalBox.GetComponent<RectTransform>(), new Vector2(0.80f, 0.72f), new Vector2(0.985f, 0.975f));
+
+            MakeSolidBox(_rivalBox.transform, new Vector2(0.10f, 0.60f), new Vector2(0.98f, 0.97f), new Color(0.88f, 0.42f, 0.66f, 0.95f));
+            MakeSolidBox(_rivalBox.transform, new Vector2(0.118f, 0.615f), new Vector2(0.962f, 0.955f), new Color(0.07f, 0.09f, 0.14f, 0.94f));
+            _hudPartnerFace = MakeRawImage(_rivalBox.transform, null, new Vector2(0.125f, 0.625f), new Vector2(0.53f, 0.945f), true);
+            _hudRivalFace = MakeRawImage(_rivalBox.transform, null, new Vector2(0.55f, 0.625f), new Vector2(0.955f, 0.945f), true);
+            _rivalNameHudText = AddOutline(MakeText(_rivalBox.transform, "", 12, Color.white, TextAnchor.MiddleCenter, new Vector2(0.08f, 0.50f), new Vector2(0.98f, 0.61f)));
+
+            Image carPlate = MakeSolidBox(_rivalBox.transform, new Vector2(0.05f, 0.31f), new Vector2(0.98f, 0.50f), new Color(0.86f, 0.90f, 0.96f, 0.95f));
+            MakeSolidBox(carPlate.transform, new Vector2(0.02f, 0.06f), new Vector2(0.98f, 0.94f), new Color(0.05f, 0.06f, 0.09f, 0.96f));
+            _rivalCarPlateText = MakeText(carPlate.transform, "", 14, Color.white, TextAnchor.MiddleCenter, new Vector2(0.04f, 0.04f), new Vector2(0.96f, 0.96f), useNumFont: true);
+
+            _gapLabelText = AddOutline(MakeText(_rivalBox.transform, "ADVANTAGE", 13, new Color(1.0f, 0.28f, 0.28f), TextAnchor.MiddleRight, new Vector2(0.05f, 0.20f), new Vector2(0.95f, 0.31f), useNumFont: true));
+            _gapText = AddOutline(MakeText(_rivalBox.transform, "-34 m", 28, new Color(1.0f, 0.30f, 0.24f), TextAnchor.MiddleRight, new Vector2(0.10f, 0.08f), new Vector2(0.96f, 0.24f), useNumFont: true));
+            _gapLabelText.verticalOverflow = VerticalWrapMode.Overflow;
+            _gapLabelText.horizontalOverflow = HorizontalWrapMode.Overflow;
+            _gapText.verticalOverflow = VerticalWrapMode.Overflow;
+            _gapText.horizontalOverflow = HorizontalWrapMode.Overflow;
+
+            Image vsBadge = MakeSolidBox(_rivalBox.transform, new Vector2(0.18f, 0.00f), new Vector2(0.98f, 0.10f), new Color(0.22f, 0.62f, 0.96f, 0.95f));
+            MakeText(vsBadge.transform, "VS BATTLE", 12, Color.white, TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, useNumFont: true);
+
+            // 4. 3D World-to-Screen Rival Overhead Diamond Marker (▼ + distance)
+            GameObject mkGo = new GameObject("RivalOverheadMarker", typeof(RectTransform));
+            mkGo.transform.SetParent(_hudPanel.transform, false);
+            _rivalMarker = mkGo.GetComponent<RectTransform>();
+            _rivalMarker.sizeDelta = new Vector2(90f, 44f);
+            _rivalMarkerText = AddOutline(MakeText(mkGo.transform, "▼\n34m", 17, new Color(1.0f, 0.84f, 0.22f), TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, useNumFont: true));
+            mkGo.SetActive(false);
+
+            // 5. UPPER-LEFT/CENTER: Frameless WMMT Character Portrait + Outlined Speech Strip
+            _cutInBanner = new GameObject("WmmtCutIn", typeof(RectTransform));
+            _cutInBanner.transform.SetParent(_hudPanel.transform, false);
+            SetAnchors(_cutInBanner.GetComponent<RectTransform>(), new Vector2(0.04f, 0.46f), new Vector2(0.84f, 0.73f));
+
+            Image portraitRim = MakeSolidBox(_cutInBanner.transform, new Vector2(0.00f, 0.04f), new Vector2(0.19f, 0.96f), new Color(0.24f, 0.80f, 1.0f, 0.92f));
+            MakeSolidBox(portraitRim.transform, new Vector2(0.03f, 0.025f), new Vector2(0.97f, 0.975f), new Color(0.04f, 0.06f, 0.12f, 0.92f));
+            _cutInFace = MakeRawImage(portraitRim.transform, null, new Vector2(0.04f, 0.04f), new Vector2(0.96f, 0.96f), true);
+            MakeSolidBox(_cutInBanner.transform, new Vector2(0.205f, 0.37f), new Vector2(0.98f, 0.61f), new Color(0.03f, 0.05f, 0.10f, 0.68f));
+            _cutInQuote = AddOutline(MakeText(_cutInBanner.transform, "", 21, Color.white, TextAnchor.MiddleLeft, new Vector2(0.22f, 0.30f), new Vector2(0.97f, 0.68f)));
+            _cutInQuote.gameObject.transform.SetAsLastSibling();
+            _cutInQuote.horizontalOverflow = HorizontalWrapMode.Overflow;
+            _cutInQuote.verticalOverflow = VerticalWrapMode.Overflow;
+            _cutInBanner.SetActive(false);
+
+            // 6. BOTTOM-LEFT: H-Pattern Chrome Shift Gate + Forward-Up Local Highway Radar + TIME countdown
+            _shiftGate = new GameObject("ShiftGate", typeof(RectTransform), typeof(WmmtShiftGateGraphic)).GetComponent<WmmtShiftGateGraphic>();
+            _shiftGate.transform.SetParent(_hudPanel.transform, false);
+            SetAnchors(_shiftGate.rectTransform, new Vector2(0.022f, 0.075f), new Vector2(0.126f, 0.255f));
+            _shiftGate.raycastTarget = false;
+            _transModeText = AddOutline(MakeText(_hudPanel.transform, "6AT", 26, new Color(0.45f, 0.84f, 1.0f), TextAnchor.MiddleCenter, new Vector2(0.020f, 0.015f), new Vector2(0.128f, 0.078f), useNumFont: true));
+
             _minimap = new GameObject("ShutoMinimap", typeof(RectTransform), typeof(MinimapGraphic)).GetComponent<MinimapGraphic>();
             _minimap.transform.SetParent(_hudPanel.transform, false);
-            SetAnchors(_minimap.rectTransform, new Vector2(0.025f, 0.04f), new Vector2(0.185f, 0.28f));
+            SetAnchors(_minimap.rectTransform, new Vector2(0.138f, 0.080f), new Vector2(0.258f, 0.278f));
+            _minimap.raycastTarget = false;
 
-            // Bottom-right custom arcade radial tachometer + digital km/h + gear
+            AddOutline(MakeText(_hudPanel.transform, "TIME", 18, Color.white, TextAnchor.LowerLeft, new Vector2(0.136f, 0.018f), new Vector2(0.190f, 0.072f), useNumFont: true));
+            _timeLeftText = AddOutline(MakeText(_hudPanel.transform, "275", 32, Color.white, TextAnchor.LowerLeft, new Vector2(0.186f, 0.012f), new Vector2(0.270f, 0.080f), useNumFont: true));
+
+            // 7. BOTTOM-RIGHT: Silver-Bezel Analog Tachometer (0..9) + Metallic Speed & Spec Bar
             _tacho = new GameObject("ArcadeTacho", typeof(RectTransform), typeof(ArcadeTachoGraphic)).GetComponent<ArcadeTachoGraphic>();
             _tacho.transform.SetParent(_hudPanel.transform, false);
-            SetAnchors(_tacho.rectTransform, new Vector2(0.76f, 0.02f), new Vector2(0.98f, 0.38f));
+            SetAnchors(_tacho.rectTransform, new Vector2(0.818f, 0.175f), new Vector2(0.985f, 0.455f));
+            _tacho.raycastTarget = false;
 
-            _gearText = MakeText(_tacho.transform, "1", 44, AmberAccent, TextAnchor.MiddleCenter, new Vector2(0.34f, 0.56f), new Vector2(0.66f, 0.82f), useNumFont: true);
-            _speedText = MakeText(_tacho.transform, "0", 54, Color.white, TextAnchor.MiddleCenter, new Vector2(0.18f, 0.22f), new Vector2(0.82f, 0.54f), useNumFont: true);
-            MakeText(_tacho.transform, "km/h", 16, CyanAccent, TextAnchor.MiddleCenter, new Vector2(0.30f, 0.14f), new Vector2(0.70f, 0.26f), useNumFont: true);
-            _boostText = MakeText(_tacho.transform, "BOOST +0.0", 14, AmberAccent, TextAnchor.MiddleCenter, new Vector2(0.16f, 0.02f), new Vector2(0.84f, 0.14f), useNumFont: true);
+            for (int n = 0; n <= 9; n++)
+            {
+                float a = (ArcadeTachoGraphic.StartDeg - ArcadeTachoGraphic.SweepDeg * (n / 9f)) * Mathf.Deg2Rad;
+                float px = 0.5f + Mathf.Cos(a) * 0.295f;
+                float py = 0.5f + Mathf.Sin(a) * 0.295f;
+                Color nc = n >= 7 ? new Color(1.0f, 0.28f, 0.28f) : Color.white;
+                MakeText(_tacho.transform, n.ToString(), 13, nc, TextAnchor.MiddleCenter, new Vector2(px - 0.08f, py - 0.08f), new Vector2(px + 0.08f, py + 0.08f), useNumFont: true);
+            }
 
+            Image speedRim = MakeSolidBox(_hudPanel.transform, new Vector2(0.700f, 0.018f), new Vector2(0.988f, 0.170f), new Color(0.82f, 0.86f, 0.92f, 0.96f));
+            MakeSolidBox(speedRim.transform, new Vector2(0.012f, 0.055f), new Vector2(0.988f, 0.945f), new Color(0.11f, 0.13f, 0.17f, 0.94f));
+            MakeSolidBox(speedRim.transform, new Vector2(0.495f, 0.08f), new Vector2(0.502f, 0.92f), new Color(0.72f, 0.78f, 0.86f, 0.80f));
+
+            _gearText = AddOutline(MakeText(speedRim.transform, "3", 22, AmberAccent, TextAnchor.MiddleCenter, new Vector2(0.18f, 0.60f), new Vector2(0.36f, 0.94f), useNumFont: true));
+            _speedText = AddOutline(MakeText(speedRim.transform, "124", 44, Color.white, TextAnchor.MiddleRight, new Vector2(0.04f, 0.16f), new Vector2(0.44f, 0.74f), useNumFont: true));
+            MakeText(speedRim.transform, "km/h", 14, new Color(0.86f, 0.92f, 0.98f), TextAnchor.MiddleCenter, new Vector2(0.14f, 0.02f), new Vector2(0.42f, 0.28f), useNumFont: true).verticalOverflow = VerticalWrapMode.Overflow;
+            _gearText.verticalOverflow = VerticalWrapMode.Overflow;
+            _speedText.verticalOverflow = VerticalWrapMode.Overflow;
+
+            _driverHudText = MakeText(speedRim.transform, "天宮 凛", 20, Color.white, TextAnchor.MiddleCenter, new Vector2(0.52f, 0.44f), new Vector2(0.97f, 0.90f));
+            _specText = MakeText(speedRim.transform, "600PS / B", 17, AmberAccent, TextAnchor.MiddleCenter, new Vector2(0.52f, 0.06f), new Vector2(0.97f, 0.44f), useNumFont: true);
+
+            // Flat sibling text inside speedRim so nested Image never clips label layering
+            _speedText.transform.SetAsLastSibling();
+            _gearText.transform.SetAsLastSibling();
+            _driverHudText.transform.SetAsLastSibling();
+            _specText.transform.SetAsLastSibling();
             // Countdown text
-            _countdownText = MakeText(_hudPanel.transform, "", 96, AmberAccent, TextAnchor.MiddleCenter, new Vector2(0.30f, 0.38f), new Vector2(0.70f, 0.65f), useNumFont: true);
-
-            // Dynamic Anime Heroine In-Race Cut-In Toast (left-middle)
-            _cutInBanner = MakeCard(_hudPanel.transform, new Vector2(0.02f, 0.35f), new Vector2(0.36f, 0.50f), CardDark, CyanAccent).gameObject;
-            _cutInFace = MakeRawImage(_cutInBanner.transform, null, new Vector2(0.02f, 0.06f), new Vector2(0.24f, 0.94f), true);
-            _cutInName = MakeText(_cutInBanner.transform, "", 16, CyanAccent, TextAnchor.UpperLeft, new Vector2(0.26f, 0.60f), new Vector2(0.95f, 0.92f));
-            _cutInQuote = MakeText(_cutInBanner.transform, "", 16, Color.white, TextAnchor.MiddleLeft, new Vector2(0.26f, 0.10f), new Vector2(0.96f, 0.60f));
-            _cutInBanner.SetActive(false);
+            _countdownText = AddOutline(MakeText(_hudPanel.transform, "", 96, AmberAccent, TextAnchor.MiddleCenter, new Vector2(0.30f, 0.36f), new Vector2(0.70f, 0.62f), useNumFont: true));
 
             _hudPanel.SetActive(false);
         }
@@ -661,52 +768,73 @@ namespace KanoAyuWGMT.UI
             _tacho.BoostBar = p.BoostBar;
             _tacho.SetVerticesDirty();
 
+            if (_shiftGate != null)
+            {
+                _shiftGate.ActiveGear = p.CurrentGear;
+                _shiftGate.IsReverse = p.IsReversing;
+                _shiftGate.SetVerticesDirty();
+            }
+
+            if (_transModeText != null)
+            {
+                int maxG = p.Spec != null ? p.Spec.gears : 6;
+                string modeSuffix = p.Transmission == TransmissionMode.Manual ? "MT" : "AT";
+                _transModeText.text = $"{maxG}{modeSuffix}";
+            }
+
             if (_speedText != null)
             {
-                _speedText.text = Mathf.RoundToInt(p.SpeedKmh).ToString();
+                _speedText.text = Mathf.RoundToInt(Mathf.Abs(p.SpeedKmh)).ToString();
             }
 
             if (_gearText != null)
             {
                 _gearText.text = p.IsReversing ? "R" : p.CurrentGear.ToString();
             }
-            _boostText.text = $"BOOST {(p.BoostBar >= 0f ? "+" : "")}{p.BoostBar:0.00} BAR";
 
-            _timerText.text = FormatTime(rd.ElapsedTime);
-            _remainText.text = $"残り {(rd.RemainingMeters / 1000f):0.00} km";
-
-            bool hasRival = rd.RivalVehicle != null;
-            _battleBar.gameObject.SetActive(hasRival);
-            _hudRivalFace.gameObject.SetActive(hasRival && rd.ActiveRivalChar != null);
-
-            if (hasRival)
+            if (_driverHudText != null)
             {
-                _battleBar.GapMeters = rd.GapMeters;
-                _battleBar.SetVerticesDirty();
-                string side = rd.GapMeters >= 0f ? "LEAD" : "BEHIND";
-                _gapText.text = $"{side} {Mathf.Abs(rd.GapMeters):0.0}m";
-                if (rd.ActiveRivalChar != null)
-                {
-                    _hudRivalFace.texture = LoadCharTex(rd.ActiveRivalChar.id);
-                }
+                _driverHudText.text = SaveDataManager.Data.driverName;
             }
-            else
+
+            if (_specText != null)
             {
-                _gapText.text = "TIME ATTACK";
+                int ps = p.Spec != null ? p.Spec.GetDisplayPs(p.Tier) : 600;
+                string balTag = p.Balance == HandlingBalance.HandlingHG ? "HG" : (p.Balance == HandlingBalance.DangerousDG ? "DG" : "B");
+                _specText.text = $"{ps}PS / {balTag}";
             }
+
+            _timerText.text = FormatWmmtTime(rd.ElapsedTime);
+            _remainDistText.text = $"{(rd.RemainingMeters / 1000f):0.0}";
+            _timeLeftText.text = Mathf.CeilToInt(rd.RemainingTimeSec).ToString();
+
+            UpdateTurnSignAhead(p.SplineDistance);
+            UpdateRivalHudAndMarker(rd);
 
             if (_minimap != null)
             {
-                _minimap.UpdateMarkers(p.transform.position, hasRival ? rd.RivalVehicle.transform.position : Vector3.zero, hasRival);
+                bool hasRival = rd.RivalVehicle != null;
+                _minimap.UpdateMarkers(
+                    p.SplineDistance,
+                    p.transform.position,
+                    p.transform.forward,
+                    hasRival ? rd.RivalVehicle.transform.position : Vector3.zero,
+                    hasRival
+                );
             }
 
             if (rd.Phase == RacePhase.Countdown)
             {
-                _countdownText.text = rd.CountdownTimer > 0.2f ? Mathf.CeilToInt(rd.CountdownTimer).ToString() : "GO!";
+                _countdownText.text = rd.CountdownTimer > 0.25f ? Mathf.CeilToInt(rd.CountdownTimer).ToString() : "GO!";
             }
             else
             {
                 _countdownText.text = "";
+            }
+
+            if (_extendToastText != null)
+            {
+                _extendToastText.text = rd.TimeExtendToastTimer > 0f ? "CHECKPOINT!  TIME +25\"" : "";
             }
 
             bool showCutIn = rd.ActiveCutInTimer > 0f && !string.IsNullOrEmpty(rd.ActiveCutInCharId);
@@ -715,8 +843,85 @@ namespace KanoAyuWGMT.UI
             {
                 CharacterProfileEntry ch = GameDataCatalog.GetCharacter(rd.ActiveCutInCharId);
                 _cutInFace.texture = LoadCharTex(ch.id);
-                _cutInName.text = ch.name;
                 _cutInQuote.text = rd.ActiveCutInText;
+            }
+        }
+
+        private void UpdateTurnSignAhead(float playerDist)
+        {
+            HighwaySpline sp = HighwayWorldBuilder.Instance?.ActiveSpline;
+            if (_turnSign == null || sp == null)
+            {
+                return;
+            }
+
+            float maxAbs = 0f;
+            float signed = 0f;
+
+            for (float d = 55f; d <= 165f; d += 22f)
+            {
+                float c = sp.SampleAtDistance(playerDist + d).SignedCurvature;
+                if (Mathf.Abs(c) > maxAbs)
+                {
+                    maxAbs = Mathf.Abs(c);
+                    signed = c;
+                }
+            }
+
+            _turnSign.Curvature = signed;
+            _turnSign.SetVerticesDirty();
+        }
+
+        private void UpdateRivalHudAndMarker(RaceDirector rd)
+        {
+            bool hasRival = rd.RivalVehicle != null;
+            _rivalBox.SetActive(hasRival);
+
+            if (!hasRival)
+            {
+                _rivalMarker.gameObject.SetActive(false);
+                return;
+            }
+
+            CharacterProfileEntry partner = GameDataCatalog.GetCharacter(SaveDataManager.Data.partnerCharId);
+            if (partner != null) _hudPartnerFace.texture = LoadCharTex(partner.id);
+            if (rd.ActiveRivalChar != null)
+            {
+                _hudRivalFace.texture = LoadCharTex(rd.ActiveRivalChar.id);
+                _rivalNameHudText.text = rd.ActiveRivalChar.name;
+            }
+
+            if (rd.ActiveRivalCarSpec != null)
+            {
+                _rivalCarPlateText.text = $"{rd.ActiveRivalCarSpec.make} {rd.ActiveRivalCarSpec.code}";
+            }
+
+            bool leading = rd.GapMeters >= 0f;
+            _gapLabelText.text = leading ? "LEAD" : "ADVANTAGE";
+            _gapText.text = $"{(leading ? "+" : "-")}{Mathf.Abs(rd.GapMeters):0} m";
+            Color gc = leading ? new Color(0.28f, 0.92f, 1.0f) : new Color(1.0f, 0.30f, 0.24f);
+            _gapText.color = gc;
+            _gapLabelText.color = gc;
+            _gapText.transform.SetAsLastSibling();
+            _gapLabelText.transform.SetAsLastSibling();
+
+            // Project rival car overhead position into normalized HUD space
+            Camera cam = Camera.main;
+            if (cam == null)
+            {
+                _rivalMarker.gameObject.SetActive(false);
+                return;
+            }
+
+            Vector3 vp = cam.WorldToViewportPoint(rd.RivalVehicle.transform.position + Vector3.up * 2.1f);
+            bool onScreen = vp.z > 2.5f && vp.z < 360f && vp.x > 0.04f && vp.x < 0.96f && vp.y > 0.08f && vp.y < 0.92f;
+            _rivalMarker.gameObject.SetActive(onScreen);
+            if (onScreen)
+            {
+                _rivalMarker.anchorMin = new Vector2(vp.x, vp.y);
+                _rivalMarker.anchorMax = new Vector2(vp.x, vp.y);
+                _rivalMarker.anchoredPosition = Vector2.zero;
+                _rivalMarkerText.text = $"▼\n{Mathf.Abs(rd.GapMeters):0}m";
             }
         }
 
@@ -979,6 +1184,32 @@ namespace KanoAyuWGMT.UI
             rt.anchorMax = max;
             rt.offsetMin = Vector2.zero;
             rt.offsetMax = Vector2.zero;
+        }
+
+        private static Image MakeSolidBox(Transform parent, Vector2 aMin, Vector2 aMax, Color col)
+        {
+            Image img = new GameObject("Box", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+            img.transform.SetParent(parent, false);
+            SetAnchors(img.rectTransform, aMin, aMax);
+            img.color = col;
+            img.raycastTarget = false;
+            return img;
+        }
+
+        private static Text AddOutline(Text t)
+        {
+            Outline ol = t.gameObject.AddComponent<Outline>();
+            ol.effectColor = new Color(0f, 0f, 0f, 0.92f);
+            ol.effectDistance = new Vector2(2.2f, -2.2f);
+            return t;
+        }
+
+        private static string FormatWmmtTime(float sec)
+        {
+            int mins = Mathf.FloorToInt(sec / 60f);
+            int whole = Mathf.FloorToInt(sec - mins * 60f);
+            int ms = Mathf.FloorToInt((sec - Mathf.Floor(sec)) * 1000f);
+            return $"{mins:00}' {whole:00}\" {ms:000}";
         }
 
         private static string FormatTime(float sec)

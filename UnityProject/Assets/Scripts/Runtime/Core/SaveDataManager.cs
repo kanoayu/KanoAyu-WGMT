@@ -60,6 +60,7 @@ namespace KanoAyuWGMT.Core
         public int cutInState = (int)AssistState.On;
         public int selectedCourse = (int)CourseId.WanganBayshore;
         public int selectedTuning = (int)TuningTier.Street600;
+        public int selectedBalance = (int)HandlingBalance.BalancedB;
         public int selectedTransmission = (int)TransmissionMode.Automatic;
         public int selectedTraffic = (int)TrafficDensity.Normal;
         public int clearedEpisodes = 0;

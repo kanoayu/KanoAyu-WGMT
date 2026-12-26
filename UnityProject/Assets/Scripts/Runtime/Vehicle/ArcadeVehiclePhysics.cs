@@ -10,6 +10,7 @@ namespace KanoAyuWGMT.Vehicle
     {
         public CarSpecEntry Spec { get; private set; }
         public TuningTier Tier { get; private set; }
+        public HandlingBalance Balance { get; private set; } = HandlingBalance.BalancedB;
         public TransmissionMode Transmission { get; private set; } = TransmissionMode.Automatic;
         public CarVisualRig VisualRig { get; private set; }
 
@@ -49,10 +50,14 @@ namespace KanoAyuWGMT.Vehicle
         private float _sparkThrottle;
         private float _prevBoost;
         private float _topSpeedMs;
+        private float _baseTopSpeedMs;
         private float _accelRate;
         private float _currentSteer;
         private float _shiftCooldown;
         private float _reverseHoldTimer;
+        private float _prevSpeedMs;
+        private StartRollMode _rollMode = StartRollMode.StandingHold;
+        private float _rollingCruiseMs;
 
         private void Awake()
         {
@@ -102,14 +107,36 @@ namespace KanoAyuWGMT.Vehicle
 
             RedlineRpm = spec != null ? spec.redlineRpm : 8000f;
             float maxKmh = spec != null ? spec.GetTopSpeed(tier) : 320f;
-            _topSpeedMs = maxKmh / 3.6f;
+            _baseTopSpeedMs = maxKmh / 3.6f;
+            _topSpeedMs = _baseTopSpeedMs;
 
             float ps = spec != null ? spec.GetDisplayPs(tier) : 450f;
             float weight = spec != null ? Mathf.Max(550f, spec.weightKg) : 1380f;
             float pwr = ps / weight;
             _accelRate = Mathf.Clamp(9.0f + pwr * 22.0f, 11.0f, 25.0f);
 
+            SetBalance(HandlingBalance.BalancedB);
             PlaceOnSpline(startDistance, startLateral);
+        }
+
+        public void SetBalance(HandlingBalance balance)
+        {
+            Balance = balance;
+            float mult = balance == HandlingBalance.DangerousDG
+                ? 1.045f
+                : (balance == HandlingBalance.HandlingHG ? 0.975f : 1.0f);
+            _topSpeedMs = _baseTopSpeedMs * mult;
+        }
+
+        public void StartRolling(float cruiseKmh, int startGear)
+        {
+            _rollMode = StartRollMode.RollingHighway;
+            _rollingCruiseMs = Mathf.Max(10f, cruiseKmh / 3.6f);
+            SpeedMs = _rollingCruiseMs;
+            SpeedKmh = cruiseKmh;
+            _prevSpeedMs = SpeedMs;
+            CurrentGear = Mathf.Clamp(startGear, 1, GetMaxGears());
+            Rpm = RedlineRpm * 0.64f;
         }
 
         public void PlaceOnSpline(float dist, float lateral)
@@ -137,6 +164,9 @@ namespace KanoAyuWGMT.Vehicle
             _shiftCooldown = 0f;
             _reverseHoldTimer = 0f;
             _sparkThrottle = 0f;
+            _prevSpeedMs = 0f;
+            _rollMode = StartRollMode.StandingHold;
+            _rollingCruiseMs = 0f;
 
             SpeedMs = 0f;
             SpeedKmh = 0f;
@@ -253,11 +283,21 @@ namespace KanoAyuWGMT.Vehicle
         {
             if (!ControlsEnabled)
             {
+                if (_rollMode == StartRollMode.RollingHighway)
+                {
+                    SpeedMs = _rollingCruiseMs;
+                    SpeedKmh = SpeedMs * 3.6f;
+                    YawOffsetDeg = 0f;
+                    return;
+                }
+
                 SpeedMs = Mathf.MoveTowards(SpeedMs, 0f, 45f * dt);
                 SpeedKmh = SpeedMs * 3.6f;
                 _reverseHoldTimer = 0f;
                 return;
             }
+
+            _rollMode = StartRollMode.StandingHold;
 
             if (SpeedMs > 0.08f)
             {
@@ -392,9 +432,17 @@ namespace KanoAyuWGMT.Vehicle
                 steerRate *= 1.04f;
             }
 
+            float balSteer = Balance == HandlingBalance.HandlingHG
+                ? 1.15f
+                : (Balance == HandlingBalance.DangerousDG ? 0.94f : 1.0f);
+            float balGrip = Balance == HandlingBalance.HandlingHG
+                ? 0.09f
+                : (Balance == HandlingBalance.DangerousDG ? -0.07f : 0.0f);
+            steerRate *= balSteer;
+
             // Road curvature centrifugal pull balanced by arcade grip assist
             SplineSample sCurr = _spline.SampleAtDistance(SplineDistance);
-            float roadFollow = assist ? 0.58f : 0.42f;
+            float roadFollow = Mathf.Clamp((assist ? 0.60f : 0.44f) + balGrip, 0.28f, 0.85f);
             float curvPush = -sCurr.SignedCurvature * SpeedMs * (1.0f - roadFollow);
 
             YawOffsetDeg += (steerRate + curvPush) * dt;
@@ -628,7 +676,10 @@ namespace KanoAyuWGMT.Vehicle
 
             if (VisualRig != null)
             {
+                float accelG = dt > 0.0001f ? Mathf.Clamp((SpeedMs - _prevSpeedMs) / (dt * 9.8f), -1.2f, 1.2f) : 0f;
+                _prevSpeedMs = SpeedMs;
                 VisualRig.UpdateWheels(SpeedMs, SteerAngleDeg, dt);
+                VisualRig.UpdateBodyRoll(_currentSteer * Mathf.Clamp01(Mathf.Abs(SpeedKmh) / 140f), accelG, dt);
                 VisualRig.SetBrakeLamp(brk > 0.08f ? LampState.Lit : LampState.Dim);
                 VisualRig.SetHeadLamp(FlashInput ? LampState.Flash : LampState.Lit);
             }

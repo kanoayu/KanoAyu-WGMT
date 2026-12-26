@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 using KanoAyuWGMT.World;
@@ -9,7 +8,9 @@ namespace KanoAyuWGMT.UI
     public class MinimapGraphic : MaskableGraphic
     {
         private HighwaySpline _spline;
+        private float _playerDist;
         private Vector3 _playerPos;
+        private Vector3 _playerFwd = Vector3.forward;
         private Vector3 _rivalPos;
         private bool _hasRival;
 
@@ -19,9 +20,11 @@ namespace KanoAyuWGMT.UI
             SetVerticesDirty();
         }
 
-        public void UpdateMarkers(Vector3 playerPos, Vector3 rivalPos, bool hasRival)
+        public void UpdateMarkers(float playerDist, Vector3 playerPos, Vector3 playerFwd, Vector3 rivalPos, bool hasRival)
         {
+            _playerDist = playerDist;
             _playerPos = playerPos;
+            _playerFwd = playerFwd;
             _rivalPos = rivalPos;
             _hasRival = hasRival;
             SetVerticesDirty();
@@ -30,51 +33,95 @@ namespace KanoAyuWGMT.UI
         protected override void OnPopulateMesh(VertexHelper vh)
         {
             vh.Clear();
-            if (_spline == null || _spline.Samples.Count < 4)
+            Rect r = rectTransform.rect;
+
+            // Translucent dark square radar frame (authentic WMMT forward-up road ribbon!)
+            AddBox(vh, r.center, r.size, new Color32(10, 14, 24, 178));
+            AddFrame(vh, r, 2.2f, new Color32(198, 210, 224, 215));
+
+            if (_spline == null || _spline.TotalLength < 10f)
             {
                 return;
             }
 
-            Rect r = rectTransform.rect;
-            float minX = float.MaxValue;
-            float maxX = float.MinValue;
-            float minZ = float.MaxValue;
-            float maxZ = float.MinValue;
-            IReadOnlyList<SplineSample> samples = _spline.Samples;
+            Vector2 origin = new Vector2(r.center.x, r.yMin + r.height * 0.22f);
+            float scale = r.height / 430f;
+            Vector2 fwd2 = new Vector2(_playerFwd.x, _playerFwd.z);
+            if (fwd2.sqrMagnitude < 0.001f) fwd2 = Vector2.up;
+            fwd2.Normalize();
+            Vector2 right2 = new Vector2(fwd2.y, -fwd2.x);
 
-            for (int i = 0; i < samples.Count; i += 2)
+            // Sample local -70m .. +360m road ribbon rotated into player-forward-up space
+            const int segs = 28;
+            Vector2 prev = Vector2.zero;
+            bool hasPrev = false;
+
+            for (int i = 0; i <= segs; i++)
             {
-                Vector3 p = samples[i].Position;
-                if (p.x < minX) minX = p.x;
-                if (p.x > maxX) maxX = p.x;
-                if (p.z < minZ) minZ = p.z;
-                if (p.z > maxZ) maxZ = p.z;
+                float dOff = Mathf.Lerp(-70f, 360f, i / (float)segs);
+                SplineSample s = _spline.SampleAtDistance(_playerDist + dOff);
+                Vector2 pt = ToRadar(s.Position, _playerPos, right2, fwd2, origin, scale);
+
+                if (hasPrev && IsInside(pt, r) && IsInside(prev, r))
+                {
+                    AddLine(vh, prev, pt, 5.5f, new Color32(236, 242, 250, 232));
+                }
+
+                prev = pt;
+                hasPrev = true;
             }
 
-            float span = Mathf.Max(100f, Mathf.Max(maxX - minX, maxZ - minZ));
-            float scale = Mathf.Min(r.width, r.height) * 0.80f / span;
-            Vector2 mid = r.center;
-            Vector2 worldMid = new Vector2((minX + maxX) * 0.5f, (minZ + maxZ) * 0.5f);
-
-            int step = Mathf.Max(1, samples.Count / 64);
-
-            for (int i = 0; i < samples.Count; i += step)
-            {
-                Vector3 a = samples[i].Position;
-                Vector3 b = samples[(i + step) % samples.Count].Position;
-                Vector2 pa = mid + (new Vector2(a.x, a.z) - worldMid) * scale;
-                Vector2 pb = mid + (new Vector2(b.x, b.z) - worldMid) * scale;
-                AddLine(vh, pa, pb, 4.0f, new Color32(72, 198, 255, 200));
-            }
-
+            // Rival marker (bright red/magenta diamond)
             if (_hasRival)
             {
-                Vector2 rp = mid + (new Vector2(_rivalPos.x, _rivalPos.z) - worldMid) * scale;
-                AddDot(vh, rp, 6.5f, new Color32(255, 76, 98, 255));
+                Vector2 rp = ToRadar(_rivalPos, _playerPos, right2, fwd2, origin, scale);
+                rp.x = Mathf.Clamp(rp.x, r.xMin + 8f, r.xMax - 8f);
+                rp.y = Mathf.Clamp(rp.y, r.yMin + 8f, r.yMax - 8f);
+                AddTriangleMarker(vh, rp, 7.5f, new Color32(255, 62, 118, 255));
             }
 
-            Vector2 pp = mid + (new Vector2(_playerPos.x, _playerPos.z) - worldMid) * scale;
-            AddDot(vh, pp, 7.5f, new Color32(255, 232, 64, 255));
+            // Player yellow arrow ▲ anchored near bottom-center
+            AddTriangleMarker(vh, origin, 8.5f, new Color32(255, 228, 42, 255));
+        }
+
+        private static Vector2 ToRadar(Vector3 world, Vector3 player, Vector2 right2, Vector2 fwd2, Vector2 origin, float scale)
+        {
+            Vector2 delta = new Vector2(world.x - player.x, world.z - player.z);
+            return origin + new Vector2(Vector2.Dot(delta, right2), Vector2.Dot(delta, fwd2)) * scale;
+        }
+
+        private static bool IsInside(Vector2 p, Rect r)
+        {
+            return p.x >= r.xMin + 2f && p.x <= r.xMax - 2f && p.y >= r.yMin + 2f && p.y <= r.yMax - 2f;
+        }
+
+        private static void AddBox(VertexHelper vh, Vector2 c, Vector2 size, Color32 col)
+        {
+            Vector2 hs = size * 0.5f;
+            int idx = vh.currentVertCount;
+            vh.AddVert(c + new Vector2(-hs.x, -hs.y), col, Vector2.zero);
+            vh.AddVert(c + new Vector2(-hs.x, hs.y), col, Vector2.zero);
+            vh.AddVert(c + new Vector2(hs.x, hs.y), col, Vector2.zero);
+            vh.AddVert(c + new Vector2(hs.x, -hs.y), col, Vector2.zero);
+            vh.AddTriangle(idx, idx + 1, idx + 2);
+            vh.AddTriangle(idx, idx + 2, idx + 3);
+        }
+
+        private static void AddFrame(VertexHelper vh, Rect r, float t, Color32 col)
+        {
+            AddLine(vh, new Vector2(r.xMin, r.yMin), new Vector2(r.xMax, r.yMin), t, col);
+            AddLine(vh, new Vector2(r.xMax, r.yMin), new Vector2(r.xMax, r.yMax), t, col);
+            AddLine(vh, new Vector2(r.xMax, r.yMax), new Vector2(r.xMin, r.yMax), t, col);
+            AddLine(vh, new Vector2(r.xMin, r.yMax), new Vector2(r.xMin, r.yMin), t, col);
+        }
+
+        private static void AddTriangleMarker(VertexHelper vh, Vector2 c, float s, Color32 col)
+        {
+            int idx = vh.currentVertCount;
+            vh.AddVert(c + new Vector2(0f, s * 1.1f), col, Vector2.zero);
+            vh.AddVert(c + new Vector2(-s * 0.78f, -s * 0.85f), col, Vector2.zero);
+            vh.AddVert(c + new Vector2(s * 0.78f, -s * 0.85f), col, Vector2.zero);
+            vh.AddTriangle(idx, idx + 1, idx + 2);
         }
 
         private static void AddLine(VertexHelper vh, Vector2 p0, Vector2 p1, float thick, Color32 col)
@@ -86,17 +133,6 @@ namespace KanoAyuWGMT.UI
             vh.AddVert(p0 + n, col, Vector2.zero);
             vh.AddVert(p1 + n, col, Vector2.zero);
             vh.AddVert(p1 - n, col, Vector2.zero);
-            vh.AddTriangle(idx, idx + 1, idx + 2);
-            vh.AddTriangle(idx, idx + 2, idx + 3);
-        }
-
-        private static void AddDot(VertexHelper vh, Vector2 c, float rad, Color32 col)
-        {
-            int idx = vh.currentVertCount;
-            vh.AddVert(new Vector2(c.x - rad, c.y - rad), col, Vector2.zero);
-            vh.AddVert(new Vector2(c.x - rad, c.y + rad), col, Vector2.zero);
-            vh.AddVert(new Vector2(c.x + rad, c.y + rad), col, Vector2.zero);
-            vh.AddVert(new Vector2(c.x + rad, c.y - rad), col, Vector2.zero);
             vh.AddTriangle(idx, idx + 1, idx + 2);
             vh.AddTriangle(idx, idx + 2, idx + 3);
         }

@@ -52,8 +52,8 @@ def _setup_studio_world() -> None:
     world.use_nodes = True
     bg = next((n for n in world.node_tree.nodes if n.bl_idname == "ShaderNodeBackground"), None)
     if bg is not None:
-        bg.inputs["Color"].default_value = (0.032, 0.044, 0.072, 1.0)
-        bg.inputs["Strength"].default_value = 0.35
+        bg.inputs["Color"].default_value = (0.052, 0.068, 0.105, 1.0)
+        bg.inputs["Strength"].default_value = 0.58
 
     # Reflective dark asphalt studio floor
     bpy.ops.mesh.primitive_plane_add(size=40.0, location=(0.0, 0.0, 0.0))
@@ -69,9 +69,10 @@ def _setup_studio_world() -> None:
 
     # 3-point neon midnight studio lighting (balanced to preserve rich paint hue)
     lights = [
-        ("KeyLight", (5.5, -5.8, 5.2), (1.0, 0.96, 0.90), 260.0, 6.5),
-        ("FillCyan", (-6.0, -3.5, 3.4), (0.35, 0.72, 1.0), 175.0, 6.5),
-        ("RimBlue", (0.0, 7.2, 5.2), (0.42, 0.72, 1.0), 110.0, 3.5),
+        ("KeyLight", (5.5, -5.8, 5.2), (1.0, 0.96, 0.90), 290.0, 6.5),
+        ("FillCyan", (-6.0, -3.5, 3.4), (0.42, 0.76, 1.0), 205.0, 6.5),
+        ("FrontFasciaFill", (0.0, -7.2, 2.0), (0.95, 0.97, 1.0), 175.0, 5.5),
+        ("RimBlue", (0.0, 7.2, 5.2), (0.48, 0.76, 1.0), 135.0, 3.5),
     ]
     for lname, loc, col, energy, size in lights:
         ldata = bpy.data.lights.new(name=lname, type="AREA")
@@ -103,7 +104,7 @@ def _render_car_thumbnails() -> None:
         blend_path = os.path.join(CAR_BLEND_DIR, f"{bp['id']}.blend")
         out_png = os.path.join(THUMB_DIR, f"{bp['id']}.png")
         bpy.ops.wm.open_mainfile(filepath=blend_path)
-        _configure_render(512, 320, samples=12)
+        _configure_render(512, 320, samples=20)
         _setup_studio_world()
 
         # Frame tightly according to real vehicle length (handles Subaru 360 to Ferrari F80!)

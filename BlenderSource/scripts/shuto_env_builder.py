@@ -453,44 +453,155 @@ def build_gantry_crane() -> None:
 
 
 def build_traffic_truck() -> None:
+    """Detailed WMMT-homage yellow express cab-over box truck (KANOAYU EXPRESS)."""
     _clear_scene()
-    m_cab = _mat("Mat_TruckCab", (0.88, 0.90, 0.92, 1.0), metallic=0.25, roughness=0.3)
-    m_box = _mat("Mat_TruckCargo", (0.78, 0.82, 0.86, 1.0), metallic=0.35, roughness=0.45)
-    m_trim = _mat("Mat_BlackTrim", (0.08, 0.09, 0.10, 1.0), roughness=0.7)
-    m_hl = _mat("Mat_HeadlightGlow", (1.0, 0.94, 0.82, 1.0), emission=(1.0, 0.92, 0.78, 1.0), emission_strength=6.0)
-    m_tl = _mat("Mat_TaillightGlow", (1.0, 0.10, 0.06, 1.0), emission=(1.0, 0.12, 0.06, 1.0), emission_strength=5.5)
+    m_cab = _mat("Mat_TruckCab", (0.94, 0.95, 0.96, 1.0), metallic=0.28, roughness=0.24)
+    m_box = _mat("Mat_TruckCargoBox", (0.96, 0.80, 0.14, 1.0), metallic=0.18, roughness=0.38)
+    _link_tex(m_box, _get_principled(m_box), "Truck_KanoAyuExpress_Albedo.png", "Base Color")
+    m_trim = _mat("Mat_BlackTrim", (0.06, 0.065, 0.075, 1.0), roughness=0.58)
+    m_chrome = _mat("Mat_Chrome", (0.88, 0.90, 0.94, 1.0), metallic=0.95, roughness=0.12)
+    m_glass = _mat("Mat_Glass", (0.04, 0.07, 0.12, 1.0), metallic=0.35, roughness=0.05)
+    m_tire = _mat("Mat_TireRubber", (0.045, 0.048, 0.054, 1.0), roughness=0.78)
+    m_rim = _mat("Mat_WheelRim", (0.76, 0.78, 0.82, 1.0), metallic=0.88, roughness=0.22)
+    m_hl = _mat("Mat_HeadlightGlow", (1.0, 0.95, 0.84, 1.0), emission=(1.0, 0.92, 0.78, 1.0), emission_strength=6.5)
+    m_tl = _mat("Mat_TaillightGlow", (1.0, 0.09, 0.05, 1.0), emission=(1.0, 0.10, 0.05, 1.0), emission_strength=6.0)
+    m_turn = _mat("Mat_TurnSignal", (1.0, 0.54, 0.06, 1.0), emission=(1.0, 0.52, 0.06, 1.0), emission_strength=3.8)
+    m_plate = _mat("Mat_LicensePlate", (0.92, 0.94, 0.92, 1.0), roughness=0.32)
+    _link_tex(m_plate, _get_principled(m_plate), "License_Plate_JDM.png", "Base Color")
+
     bm = bmesh.new()
-    _box(bm, (0.0, -2.55, 1.45), (2.06, 1.75, 1.95), 0)
-    _box(bm, (0.0, -3.44, 1.85), (1.92, 0.08, 0.78), 2)
-    _box(bm, (0.0, 0.95, 1.95), (2.18, 5.10, 2.45), 1)
-    _box(bm, (0.0, 0.40, 0.62), (1.95, 6.40, 0.35), 2)
-    for ay in (-2.55, 1.85):
-        for sx in (-1.0, 1.0):
-            _cyl(bm, (sx * 0.96, ay, 0.42), 0.42, 0.42, 0.28, 2, segments=16, axis="X")
+    # Sculpted cab-over cabin (white/silver) + sloped windshield + side windows
+    _box(bm, (0.0, -2.55, 1.48), (2.06, 1.78, 1.88), 0)
+    _box(bm, (0.0, -2.42, 2.58), (1.98, 1.38, 0.42), 0, rot=(0.30, 0.0, 0.0))  # Aero roof wind deflector
+    _box(bm, (0.0, -3.45, 1.92), (1.90, 0.08, 0.74), 4)  # Windshield
     for sx in (-1.0, 1.0):
-        _box(bm, (sx * 0.76, -3.45, 0.90), (0.34, 0.06, 0.18), 3)
-        _box(bm, (sx * 0.82, 3.52, 0.88), (0.42, 0.06, 0.18), 4)
-    _finish("Traffic_DeliveryTruck", bm, [m_cab, m_box, m_trim, m_hl, m_tl])
+        _box(bm, (sx * 1.04, -2.62, 1.88), (0.06, 1.12, 0.66), 4)  # Side window
+        # Tubular commercial side mirrors
+        _box(bm, (sx * 1.18, -3.05, 1.94), (0.28, 0.05, 0.05), 2)
+        _box(bm, (sx * 1.28, -3.05, 1.78), (0.08, 0.14, 0.36), 2)
+    # Chrome front radiator grille & steel bumper
+    _box(bm, (0.0, -3.46, 1.24), (1.58, 0.08, 0.36), 3)
+    _box(bm, (0.0, -3.48, 0.78), (2.10, 0.18, 0.28), 2)
+    _box(bm, (0.0, -3.57, 0.78), (0.36, 0.03, 0.18), 10)
+
+    # Corrugated Yellow Cargo Box (UV-mapped nicely to KANOAYU EXPRESS artwork)
+    _box(bm, (0.0, 1.02, 2.02), (2.22, 5.12, 2.52), 1)
+    uv = bm.loops.layers.uv.get("UVMap") or bm.loops.layers.uv.new("UVMap")
+    for f in bm.faces:
+        if f.material_index != 1:
+            continue
+        n = f.normal
+        for loop in f.loops:
+            co = loop.vert.co
+            if abs(n.x) > 0.7:
+                u = (co.y - (-1.54)) / 5.12
+                if n.x < 0:
+                    u = 1.0 - u
+                v = (co.z - 0.76) / 2.52
+                loop[uv].uv = (max(0.0, min(1.0, u)), max(0.0, min(1.0, v)))
+            elif abs(n.y) > 0.7:
+                # Rear shutter face: clean yellow/silver frame with safety strip (no mirrored side logo!)
+                u = 0.04 + ((co.x + 1.11) / 2.22) * 0.06
+                v = (co.z - 0.76) / 2.52
+                loop[uv].uv = (max(0.0, min(1.0, u)), max(0.0, min(1.0, v)))
+            else:
+                loop[uv].uv = (0.05, 0.05)
+
+    # Aluminum frame trim rails, rear bumper & amber roof marker LEDs
+    _box(bm, (0.0, 0.38, 0.62), (1.92, 6.45, 0.30), 2)
+    _box(bm, (0.0, 3.60, 0.66), (2.18, 0.14, 0.24), 3)
+    _box(bm, (0.0, 3.68, 0.88), (0.36, 0.03, 0.18), 10)
+    for sx in (-1.0, 1.0):
+        _box(bm, (sx * 1.06, 0.95, 0.56), (0.08, 3.10, 0.08), 3)  # Side underrun guard
+        _box(bm, (sx * 0.96, 3.59, 3.18), (0.14, 0.06, 0.09), 9)  # Rear top amber markers
+        _box(bm, (sx * 0.78, -3.49, 0.98), (0.36, 0.07, 0.20), 7)  # Headlamps
+        _box(bm, (sx * 0.98, -3.49, 0.98), (0.10, 0.07, 0.20), 9)  # Front blinkers
+        # Rear 3-chamber brake/tail/turn lamp pods
+        _box(bm, (sx * 0.78, 3.60, 0.88), (0.48, 0.08, 0.20), 2)
+        _box(bm, (sx * 0.72, 3.65, 0.88), (0.26, 0.04, 0.14), 8)
+        _box(bm, (sx * 0.93, 3.65, 0.88), (0.12, 0.04, 0.14), 9)
+        # Rear roll-up shutter vertical frame bars
+        _box(bm, (sx * 0.42, 3.59, 2.02), (0.045, 0.04, 2.28), 3)
+
+    # 6 Detailed wheels (dual rear axle)
+    for ay, dual in [(-2.55, False), (1.88, True)]:
+        for sx in (-1.0, 1.0):
+            xs = (sx * 0.76, sx * 1.02) if dual else (sx * 0.98,)
+            for wx in xs:
+                _cyl(bm, (wx, ay, 0.42), 0.42, 0.42, 0.22, 5, segments=20, axis="X")
+                _cyl(bm, (wx + sx * 0.02, ay, 0.42), 0.24, 0.24, 0.24, 6, segments=16, axis="X")
+
+    _finish("Traffic_DeliveryTruck", bm, [m_cab, m_box, m_trim, m_chrome, m_glass, m_tire, m_rim, m_hl, m_tl, m_turn, m_plate])
 
 
 def build_traffic_sedan() -> None:
+    """Detailed 3-box Tokyo highway commuter sedan / night taxi with glass, interior & alloy rims."""
     _clear_scene()
-    m_body = _mat("Mat_SedanBody", (0.76, 0.79, 0.82, 1.0), metallic=0.65, roughness=0.25)
-    m_trim = _mat("Mat_BlackTrim", (0.07, 0.08, 0.10, 1.0), roughness=0.55)
-    m_glass = _mat("Mat_Glass", (0.08, 0.11, 0.16, 1.0), roughness=0.06, metallic=0.2)
-    m_hl = _mat("Mat_HeadlightGlow", (1.0, 0.95, 0.86, 1.0), emission=(1.0, 0.94, 0.82, 1.0), emission_strength=6.0)
-    m_tl = _mat("Mat_TaillightGlow", (1.0, 0.10, 0.06, 1.0), emission=(1.0, 0.12, 0.06, 1.0), emission_strength=5.5)
+    m_body = _mat("Mat_SedanBody", (0.78, 0.82, 0.86, 1.0), metallic=0.68, roughness=0.22)
+    m_trim = _mat("Mat_BlackTrim", (0.06, 0.068, 0.082, 1.0), roughness=0.52)
+    m_chrome = _mat("Mat_Chrome", (0.90, 0.92, 0.96, 1.0), metallic=0.95, roughness=0.10)
+    m_glass = _mat("Mat_Glass", (0.04, 0.07, 0.12, 1.0), roughness=0.04, metallic=0.35)
+    m_tire = _mat("Mat_TireRubber", (0.045, 0.048, 0.054, 1.0), roughness=0.78)
+    m_rim = _mat("Mat_WheelRim", (0.80, 0.82, 0.86, 1.0), metallic=0.90, roughness=0.20)
+    m_hl = _mat("Mat_HeadlightGlow", (1.0, 0.95, 0.86, 1.0), emission=(1.0, 0.94, 0.82, 1.0), emission_strength=6.8)
+    m_tl = _mat("Mat_TaillightGlow", (1.0, 0.08, 0.04, 1.0), emission=(1.0, 0.10, 0.05, 1.0), emission_strength=6.5)
+    m_turn = _mat("Mat_TurnSignal", (1.0, 0.56, 0.06, 1.0), emission=(1.0, 0.54, 0.06, 1.0), emission_strength=3.6)
+    m_plate = _mat("Mat_LicensePlate", (0.92, 0.94, 0.92, 1.0), roughness=0.32)
+    _link_tex(m_plate, _get_principled(m_plate), "License_Plate_JDM.png", "Base Color")
+
     bm = bmesh.new()
-    _box(bm, (0.0, 0.0, 0.56), (1.72, 4.42, 0.62), 0)
-    _box(bm, (0.0, 0.15, 1.12), (1.44, 2.15, 0.56), 2)
-    _box(bm, (0.0, 0.15, 1.38), (1.36, 1.55, 0.08), 0)
-    for ay in (-1.32, 1.32):
-        for sx in (-1.0, 1.0):
-            _cyl(bm, (sx * 0.78, ay, 0.31), 0.31, 0.31, 0.22, 1, segments=16, axis="X")
+    # Sculpted 3-box body with beveled edges & sloped greenhouse (no raw 90-deg cube!)
+    def _bev_box(center, size, mat_i, rot=(0.0, 0.0, 0.0), bev=0.045):
+        m = Matrix.Translation(center) @ Matrix.Rotation(rot[2], 4, "Z") @ Matrix.Rotation(rot[1], 4, "Y") @ Matrix.Rotation(rot[0], 4, "X") @ Matrix.Diagonal((size[0], size[1], size[2], 1.0))
+        ret = bmesh.ops.create_cube(bm, size=1.0, matrix=m)
+        verts = ret["verts"]
+        edges = list({e for v in verts for e in v.link_edges})
+        faces = list({f for v in verts for f in v.link_faces})
+        for f in faces:
+            f.material_index = mat_i
+            f.smooth = True
+        b_ret = bmesh.ops.bevel(bm, geom=edges, offset=bev, segments=2, affect="EDGES", clamp_overlap=True)
+        for v in b_ret.get("verts", []):
+            for f in v.link_faces:
+                if f.is_valid:
+                    f.material_index = mat_i
+                    f.smooth = True
+
+    _bev_box((0.0, 0.0, 0.52), (1.78, 4.52, 0.54), 0, bev=0.08)
+    _bev_box((0.0, -1.44, 0.78), (1.70, 1.42, 0.22), 0, rot=(0.07, 0.0, 0.0), bev=0.055)
+    _bev_box((0.0, 1.54, 0.82), (1.70, 1.18, 0.24), 0, rot=(-0.03, 0.0, 0.0), bev=0.055)
+    # Tapered glass greenhouse (sloped windshield + sloped rear window)
+    g_ret = bmesh.ops.create_cube(bm, size=1.0, matrix=Matrix.Translation((0.0, 0.14, 1.12)) @ Matrix.Diagonal((1.44, 2.24, 0.52, 1.0)))
+    for v in g_ret["verts"]:
+        if v.co.z > 1.12:
+            v.co.x *= 0.88
+            v.co.y = v.co.y * 0.70 + 0.16
+    for f in {f for v in g_ret["verts"] for f in v.link_faces}:
+        f.material_index = 3
+        f.smooth = True
+    _bev_box((0.0, 0.16, 1.39), (1.30, 1.54, 0.07), 0, bev=0.025)
+    # Subtle Tokyo taxi glowing roof lantern + side mirrors + B-pillars
+    _bev_box((0.0, 0.18, 1.47), (0.24, 0.14, 0.09), 8, bev=0.02)
     for sx in (-1.0, 1.0):
-        _box(bm, (sx * 0.62, -2.22, 0.62), (0.34, 0.06, 0.14), 3)
-        _box(bm, (sx * 0.62, 2.22, 0.66), (0.38, 0.06, 0.14), 4)
-    _finish("Traffic_CommuterSedan", bm, [m_body, m_trim, m_glass, m_hl, m_tl])
+        _bev_box((sx * 0.94, -0.58, 0.94), (0.16, 0.12, 0.09), 0, bev=0.025)
+        _box(bm, (sx * 0.70, 0.16, 1.14), (0.04, 0.08, 0.50), 1)
+    # Subtle Tokyo grille, wrap-around lamps & wide rear light cluster
+    _box(bm, (0.0, -2.26, 0.56), (0.82, 0.08, 0.22), 2)
+    _box(bm, (0.0, -2.28, 0.56), (0.72, 0.06, 0.16), 1)
+    _box(bm, (0.0, -2.29, 0.36), (0.34, 0.03, 0.17), 9)
+    _box(bm, (0.0, 2.27, 0.62), (0.34, 0.03, 0.17), 9)
+    _box(bm, (0.0, 2.26, 0.80), (1.62, 0.08, 0.05), 2)
+    for sx in (-1.0, 1.0):
+        _box(bm, (sx * 0.62, -2.24, 0.64), (0.48, 0.09, 0.15), 6)
+        _box(bm, (sx * 0.62, 2.24, 0.70), (0.54, 0.09, 0.16), 7)
+        _box(bm, (sx * 0.42, 2.27, 0.70), (0.14, 0.05, 0.07), 8)
+    # 4 Multi-spoke wheels
+    for ay in (-1.36, 1.36):
+        for sx in (-1.0, 1.0):
+            _cyl(bm, (sx * 0.80, ay, 0.32), 0.32, 0.32, 0.22, 4, segments=20, axis="X")
+            _cyl(bm, (sx * 0.83, ay, 0.32), 0.21, 0.21, 0.20, 5, segments=16, axis="X")
+
+    _finish("Traffic_CommuterSedan", bm, [m_body, m_trim, m_chrome, m_glass, m_tire, m_rim, m_hl, m_tl, m_turn, m_plate])
 
 
 def main() -> None:

@@ -377,16 +377,43 @@ namespace KanoAyuWGMT.Editor
             AssignNormal(ss, "Textures/Brushed_Metal_Normal", 0.25f);
             s_templates["Stainless"] = ss;
 
-            // Deep Reflective Auto Glass
-            Material glass = CreateOrReplaceMat(MatDir + "/Template_AutoGlass.mat", complexLit);
-            SetColor(glass, new Color(0.02f, 0.035f, 0.07f, 1f));
-            SetFloat(glass, "_Metallic", 0.45f);
-            SetFloat(glass, "_Smoothness", 0.98f);
-            SetFloat(glass, "_ClearCoat", 1f);
-            SetFloat(glass, "_ClearCoatMask", 1f);
-            SetFloat(glass, "_ClearCoatSmoothness", 0.99f);
-            glass.EnableKeyword("_CLEARCOAT");
-            s_templates["Glass"] = glass;
+        // Transparent ClearCoat Auto Glass (lets 3D bucket seats, dashboard & mid-engine bay show!)
+        Material glass = CreateOrReplaceMat(MatDir + "/Template_AutoGlass.mat", complexLit);
+        SetColor(glass, new Color(0.035f, 0.055f, 0.095f, 0.56f));
+        SetFloat(glass, "_Surface", 1f);
+        SetFloat(glass, "_SrcBlend", (float)BlendMode.SrcAlpha);
+        SetFloat(glass, "_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
+        SetFloat(glass, "_ZWrite", 0f);
+        SetFloat(glass, "_Metallic", 0.32f);
+        SetFloat(glass, "_Smoothness", 0.97f);
+        SetFloat(glass, "_ClearCoat", 1f);
+        SetFloat(glass, "_ClearCoatMask", 1f);
+        SetFloat(glass, "_ClearCoatSmoothness", 0.99f);
+        glass.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+        glass.EnableKeyword("_CLEARCOAT");
+        glass.renderQueue = 3000;
+        s_templates["Glass"] = glass;
+
+        // Dark Interior Cabin Trim
+        Material interior = CreateOrReplaceMat(MatDir + "/Template_Interior.mat", lit);
+        SetColor(interior, new Color(0.05f, 0.055f, 0.068f, 1f));
+        SetFloat(interior, "_Metallic", 0.06f);
+        SetFloat(interior, "_Smoothness", 0.24f);
+        s_templates["Interior"] = interior;
+
+        // Mechanical Mid-Engine Bay Texture (Ferrari rear glass view!)
+        Material engBay = CreateOrReplaceMat(MatDir + "/Template_EngineBay.mat", lit);
+        AssignBaseMap(engBay, "Textures/Engine_Bay_Mechanical_Albedo");
+        SetFloat(engBay, "_Metallic", 0.68f);
+        SetFloat(engBay, "_Smoothness", 0.58f);
+        s_templates["EngineBay"] = engBay;
+
+        // WMMT-homage Yellow Express Cargo Box Texture
+        Material truckBox = CreateOrReplaceMat(MatDir + "/Env_TruckCargoBox.mat", lit);
+        AssignBaseMap(truckBox, "Textures/Truck_KanoAyuExpress_Albedo");
+        SetFloat(truckBox, "_Metallic", 0.16f);
+        SetFloat(truckBox, "_Smoothness", 0.52f);
+        s_templates["TruckCargoBox"] = truckBox;
 
             // Clear Headlight Cover Lens
             Material lens = CreateOrReplaceMat(MatDir + "/Template_HeadlightLens.mat", complexLit);
@@ -606,6 +633,12 @@ namespace KanoAyuWGMT.Editor
                 }
 
                 UpgradePrefabMaterials(wrapper, baseName, kind);
+
+                if (kind == AssetKind.Vehicle || baseName.StartsWith("Traffic_"))
+                {
+                    AlignVehicleForward(temp);
+                }
+
                 PrefabUtility.SaveAsPrefabAsset(wrapper, prefabPath);
                 UnityEngine.Object.DestroyImmediate(wrapper);
                 count++;
@@ -647,14 +680,51 @@ namespace KanoAyuWGMT.Editor
             }
         }
 
+        private static void AlignVehicleForward(GameObject modelRoot)
+        {
+            float headZ = 0f;
+            int headN = 0;
+            float tailZ = 0f;
+            int tailN = 0;
+
+            foreach (Renderer r in modelRoot.GetComponentsInChildren<Renderer>(true))
+            {
+                Material[] mats = r.sharedMaterials;
+                Bounds b = r.bounds;
+
+                for (int i = 0; i < mats.Length; i++)
+                {
+                    if (mats[i] == null) continue;
+                    string mn = mats[i].name;
+                    if (mn.Contains("HeadlightGlow"))
+                    {
+                        headZ += b.center.z;
+                        headN++;
+                    }
+                    else if (mn.Contains("TaillightGlow") || mn.Contains("BrakelightGlow"))
+                    {
+                        tailZ += b.center.z;
+                        tailN++;
+                    }
+                }
+            }
+
+            if (headN > 0 && tailN > 0 && (headZ / headN) < (tailZ / tailN))
+            {
+                modelRoot.transform.localRotation = Quaternion.Euler(0f, 180f, 0f) * modelRoot.transform.localRotation;
+            }
+        }
+
         private static Material ResolveUpgradedMaterial(string assetName, string mn, Color origCol, AssetKind kind)
         {
-            if (kind == AssetKind.Vehicle)
+            bool isTraffic = assetName.StartsWith("Traffic_");
+
+            if (kind == AssetKind.Vehicle || isTraffic)
             {
-                CarSpecEntry spec = GameDataCatalog.GetCar(assetName);
+                CarSpecEntry spec = kind == AssetKind.Vehicle ? GameDataCatalog.GetCar(assetName) : null;
                 bool isDeLorean = assetName.Contains("delorean");
 
-                if (mn.Contains("Mat_BodyPrimary"))
+                if (mn.Contains("Mat_BodyPrimary") || mn.Contains("Mat_TruckCab") || mn.Contains("Mat_SedanBody"))
                 {
                     Color defaultPaint = spec != null
                         ? GameDataCatalog.ParseHexColor(spec.defaultColor, origCol)
@@ -665,6 +735,9 @@ namespace KanoAyuWGMT.Editor
                     SetColor(m, defaultPaint);
                     return m;
                 }
+                if (mn.Contains("Mat_TruckCargoBox")) return s_templates["TruckCargoBox"];
+                if (mn.Contains("Mat_Interior")) return s_templates["Interior"];
+                if (mn.Contains("Mat_EngineBay")) return s_templates["EngineBay"];
                 if (mn.Contains("Mat_BodySecondary"))
                 {
                     string path = $"{PrefabMatDir}/{assetName}_Secondary.mat";
@@ -940,7 +1013,27 @@ namespace KanoAyuWGMT.Editor
                 Require(rC1.TotalProgressMeters > 850f, $"C1 AI stalled dist={rC1.TotalProgressMeters}");
                 Require(wallRatio < 0.25f, $"C1 AI hugged wall ratio={wallRatio:P1}");
 
-                Debug.Log($"[WGMT-DRIVE-TEST] PASSED ALL 5 SCENARIOS! Wangan={car.SpeedKmh:0.0}km/h(G{car.CurrentGear}) C1Peak={peakRivalKmh:0.0}km/h Dist={rC1.TotalProgressMeters:0.0}m Wall={wallRatio:P1}");
+                // 6. WMMT Rolling Start (124 km/h cruise hold) + DG vs HG balance top-speed scaling
+                ArcadeVehiclePhysics pHg = CreateTestCar(host.transform, "WmmtHG", spec, wangan, 20f, -2.4f);
+                pHg.SetBalance(HandlingBalance.HandlingHG);
+                pHg.ControlsEnabled = false;
+                pHg.StartRolling(124f, 3);
+                StepFrames(pHg, 60, dt);
+                Require(Mathf.Abs(pHg.SpeedKmh - 124f) < 1.5f, $"Rolling hold drifted speed={pHg.SpeedKmh}");
+                Require(pHg.TotalProgressMeters > 30f, $"Rolling start did not cruise dist={pHg.TotalProgressMeters}");
+
+                ArcadeVehiclePhysics pDg = CreateTestCar(host.transform, "WmmtDG", spec, wangan, 20f, 2.4f);
+                pDg.SetBalance(HandlingBalance.DangerousDG);
+                pHg.ControlsEnabled = true;
+                pHg.ThrottleInput = 1f;
+                pDg.ControlsEnabled = true;
+                pDg.ThrottleInput = 1f;
+                pDg.StartRolling(124f, 3);
+                StepFrames(pHg, 720, dt);
+                StepFrames(pDg, 720, dt);
+                Require(pDg.SpeedKmh > pHg.SpeedKmh + 8f, $"DG vs HG top speed diff too small dg={pDg.SpeedKmh} hg={pHg.SpeedKmh}");
+
+                Debug.Log($"[WGMT-DRIVE-TEST] PASSED ALL 6 SCENARIOS! Wangan={car.SpeedKmh:0.0}km/h(G{car.CurrentGear}) C1Peak={peakRivalKmh:0.0}km/h Dist={rC1.TotalProgressMeters:0.0}m Wall={wallRatio:P1} DG={pDg.SpeedKmh:0.0} vs HG={pHg.SpeedKmh:0.0}");
             }
             finally
             {

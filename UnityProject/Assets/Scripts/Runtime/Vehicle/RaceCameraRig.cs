@@ -115,9 +115,10 @@ namespace KanoAyuWGMT.Vehicle
                     targetFov = Mathf.Lerp(70f, 92f, speedNorm);
                     break;
                 default:
-                    localOffset = new Vector3(0f, 1.92f, -5.45f - _accelLag);
-                    lookOffset = new Vector3(0f, 0.85f, 12f);
-                    targetFov = Mathf.Lerp(60f, 82f, speedNorm);
+                    // Authentic WMMT lower planted rear framing: muscular car presence!
+                    localOffset = new Vector3(0f, 1.48f, -4.35f - _accelLag * 0.52f);
+                    lookOffset = new Vector3(0f, 0.90f, 14.5f);
+                    targetFov = Mathf.Lerp(53f, 64f, speedNorm);
                     break;
             }
 

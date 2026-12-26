@@ -746,9 +746,53 @@ _MOTIF_FIELDS: Dict[str, Dict[str, Any]] = {
 
 for _bp in CAR_BLUEPRINTS:
     _bp.update(_MOTIF_FIELDS.get(_bp["id"], {}))
-    # F50 is a closed coupe in reality (no open-top canopy).
+
+
+# Explicit body architecture classification for unmistakable real-motif proportions
+_ARCH_MAP: Dict[str, str] = {
+    "subaru_levorg_vm": "wagon_2box",
+    "subaru_wrx_vab": "notchback_3box",
+    "subaru_impreza_gc8": "notchback_3box",
+    "subaru_rex_k21": "kei_70s_fastback",
+    "subaru_360_k111": "micro_ladybug",
+    "nissan_gtr_r35": "curvy_gt_90s",
+    "nissan_skyline_r32": "notchback_3box",
+    "nissan_skyline_r33": "notchback_3box",
+    "nissan_skyline_r34": "notchback_3box",
+    "mazda_rx8": "curvy_gt_90s",
+    "mazda_rx7_fc3s": "hatch_wedge_80s",
+    "mazda_rx7_fd3s": "curvy_gt_90s",
+    "mazda_roadster_nd": "open_roadster",
+    "toyota_levin_ae86": "hatch_wedge_80s",
+    "toyota_levin_ae92": "notchback_3box",
+    "toyota_levin_ae111": "notchback_3box",
+    "toyota_86_gn6": "curvy_gt_90s",
+    "toyota_supra_jza70": "hatch_wedge_80s",
+    "toyota_supra_jza80": "curvy_gt_90s",
+    "dmc_delorean_dmc12": "origami_planar",
+    "opel_calibra": "curvy_gt_90s",
+    "alfa_155_v6_ti": "notchback_3box",
+    "alfa_159": "notchback_3box",
+    "alfa_brera": "wagon_2box",
+    "ferrari_f40": "mid_wedge_f40",
+    "ferrari_f50": "open_roadster",
+    "ferrari_enzo": "mid_hyper_canopy",
+    "ferrari_laferrari": "mid_hyper_canopy",
+    "ferrari_sp12_ec": "mid_wedge_f40",
+    "ferrari_f80": "mid_hyper_canopy",
+    "bmw_m3_e46": "notchback_3box",
+    "bmw_m3_e92": "notchback_3box",
+    "bmw_m3_gtr_e46": "notchback_3box",
+}
+
+for _bp in CAR_BLUEPRINTS:
+    _bp["body_arch"] = _ARCH_MAP.get(_bp["id"], "curvy_gt_90s")
     if _bp["id"] == "ferrari_f50":
-        _bp.pop("open_top", None)
+        _bp["open_top"] = True
+    if _bp["id"] == "subaru_360_k111":
+        _bp["two_tone"] = "ladybug_roof"
+    if _bp["id"] == "nissan_gtr_r35":
+        _bp["two_tone"] = "black_canopy"
 
 
 def get_car_blueprint(car_id: str) -> Dict[str, Any]:

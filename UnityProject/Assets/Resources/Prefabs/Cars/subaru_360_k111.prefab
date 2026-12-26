@@ -95,11 +95,11 @@ PrefabInstance:
     - target: {fileID: -6652725513331149018, guid: 534d3ddb3f2fb47e68ec0d578acf8010, type: 3}
       propertyPath: 'm_Materials.Array.data[3]'
       value: 
-      objectReference: {fileID: 2100000, guid: 0fddc6f85ceb84a28a07d55425c673ec, type: 2}
+      objectReference: {fileID: 2100000, guid: 044434710222e4dd6a7d90c77f43d144, type: 2}
     - target: {fileID: -6652725513331149018, guid: 534d3ddb3f2fb47e68ec0d578acf8010, type: 3}
       propertyPath: 'm_Materials.Array.data[4]'
       value: 
-      objectReference: {fileID: 2100000, guid: 044434710222e4dd6a7d90c77f43d144, type: 2}
+      objectReference: {fileID: 2100000, guid: 0fddc6f85ceb84a28a07d55425c673ec, type: 2}
     - target: {fileID: -6652725513331149018, guid: 534d3ddb3f2fb47e68ec0d578acf8010, type: 3}
       propertyPath: 'm_Materials.Array.data[5]'
       value: 

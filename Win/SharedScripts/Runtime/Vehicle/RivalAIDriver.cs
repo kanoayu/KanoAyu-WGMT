@@ -69,12 +69,14 @@ namespace KanoAyuWGMT.Vehicle
                 }
             }
 
-            SplineSample ahead = _spline.SampleAtDistance(_car.SplineDistance + 42f);
+            SplineSample near = _spline.SampleAtDistance(_car.SplineDistance + 24f);
+            SplineSample far = _spline.SampleAtDistance(_car.SplineDistance + 48f);
+            float maxCurv = Mathf.Max(Mathf.Abs(near.SignedCurvature), Mathf.Abs(far.SignedCurvature));
 
-            if (Mathf.Abs(ahead.SignedCurvature) > 0.65f && _car.SpeedKmh > 205f)
+            if (maxCurv > 0.58f && _car.SpeedKmh > 195f)
             {
-                _car.ThrottleInput = 0.25f;
-                _car.BrakeInput = 0.35f;
+                _car.ThrottleInput = 0.22f;
+                _car.BrakeInput = 0.42f;
             }
             else
             {

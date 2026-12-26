@@ -175,52 +175,52 @@ namespace KanoAyuWGMT.Editor
             save.selectedTuning = (int)TuningTier.WanganMax840;
             save.partnerCharId = "char_protagonist";
 
-            // 5. Wangan Bayshore 324 km/h Night Battle + Cut-In
+            // 5. 湾岸線 324 km/h 深夜バトル（お台場大橋＆東京夜景スカイラインに向けて全開！）
             StoryEpisodeEntry ep12 = GameDataCatalog.GetEpisode(12);
             race.StartStoryRace(ep12);
             ui.NavigateTo(ScreenState.Racing);
-            StageRacePose(race, world.ActiveSpline, 1340f, -2.0f, 1354.5f, 2.2f, 324f, 6, 7850f, 1.92f, 42.186f);
+            StageRacePose(race, world.ActiveSpline, 224f, -2.0f, 240f, 2.2f, 324f, 6, 7850f, 1.92f, 42.186f);
             SetProp(race, "Phase", RacePhase.Active);
-            SetProp(race, "GapMeters", -14.5f);
+            SetProp(race, "GapMeters", -16.0f);
             SetProp(race, "RemainingMeters", 1840f);
             SetProp(race, "ElapsedTime", 42.186f);
             race.TriggerCutIn("char_protagonist", "「きゃーっ！300キロ突破！視界が流れてく〜！」", 5.0f);
-            PositionChaseCamera(mainCam, race.PlayerVehicle.transform, new Vector3(-0.35f, 1.90f, -5.8f), new Vector3(0.4f, 0.9f, 16f), 74f);
+            PositionChaseCamera(mainCam, race.PlayerVehicle.transform, new Vector3(-0.35f, 1.95f, -5.8f), new Vector3(0.4f, 1.25f, 18f), 74f);
             world.UpdateRollingLights();
             InvokeMethod(ui, "UpdateRaceHud");
             SaveComposited(mainCam, uiCam, ui, rt3d, rtBlack, rtWhite, "05_Race_Wangan_320kmh_HUD.png");
 
-            // 6. C1 Inner Loop Tokyo Tower Duel (AE-86 Panda vs Yellow FD-3S)
+            // 6. C1内回りバトル（パンダAE-86 vs 黄色FD-3S ＋ 正面の緑色漢字首都高看板＆防音壁！）
             save.selectedCarId = "toyota_levin_ae86";
             save.selectedColorHex = "#F2F2F0";
             save.selectedCourse = (int)CourseId.C1Inner;
             StoryEpisodeEntry ep3 = GameDataCatalog.GetEpisode(3);
             race.StartStoryRace(ep3);
             ui.NavigateTo(ScreenState.Racing);
-            StageRacePose(race, world.ActiveSpline, 118f, -1.8f, 129f, 1.9f, 198f, 4, 7120f, 0.85f, 21.402f);
+            StageRacePose(race, world.ActiveSpline, 118f, -1.8f, 130f, 1.9f, 198f, 4, 7120f, 0.85f, 21.402f);
             SetProp(race, "Phase", RacePhase.Active);
-            SetProp(race, "GapMeters", -11.0f);
+            SetProp(race, "GapMeters", -12.0f);
             SetProp(race, "RemainingMeters", 2420f);
             SetProp(race, "ElapsedTime", 21.402f);
             race.TriggerCutIn("char_ep03", "「ふふん！私のFDの加速、追いつけるもんなら追いついて！」", 5.0f);
-            PositionChaseCamera(mainCam, race.PlayerVehicle.transform, new Vector3(1.1f, 2.0f, -6.0f), new Vector3(-0.2f, 1.1f, 18f), 68f);
+            PositionChaseCamera(mainCam, race.PlayerVehicle.transform, new Vector3(1.1f, 2.0f, -6.0f), new Vector3(-0.2f, 1.35f, 20f), 68f);
             world.UpdateRollingLights();
             InvokeMethod(ui, "UpdateRaceHud");
             SaveComposited(mainCam, uiCam, ui, rt3d, rtBlack, rtWhite, "06_Race_C1_TokyoTower_Battle.png");
 
-            // 7. Bonnet / Hood Camera charging toward Mainline ETC Tollgate
+            // 7. ボンネット視点で大井ETC本線料金所（正面漢字看板！）へ突入！
             save.selectedCarId = "bmw_m3_gtr_e46";
             save.selectedColorHex = "#D5DCE4";
             save.selectedCourse = (int)CourseId.WanganBayshore;
             race.StartArcadeRace();
             ui.NavigateTo(ScreenState.Racing);
-            StageRacePose(race, world.ActiveSpline, 218f, -1.2f, 245f, 2.8f, 296f, 6, 7650f, 1.48f, 11.842f);
+            StageRacePose(race, world.ActiveSpline, 232f, -1.2f, 258f, 2.8f, 296f, 6, 7650f, 1.48f, 11.842f);
             SetProp(race, "Phase", RacePhase.Active);
-            SetProp(race, "GapMeters", -27.0f);
+            SetProp(race, "GapMeters", -26.0f);
             SetProp(race, "RemainingMeters", 4580f);
             SetProp(race, "ElapsedTime", 11.842f);
             SetProp(race, "ActiveCutInTimer", 0f);
-            PositionChaseCamera(mainCam, race.PlayerVehicle.transform, new Vector3(0f, 1.18f, 0.45f), new Vector3(0f, 1.15f, 32f), 78f);
+            PositionChaseCamera(mainCam, race.PlayerVehicle.transform, new Vector3(0f, 1.18f, 0.45f), new Vector3(0f, 1.65f, 34f), 78f);
             world.UpdateRollingLights();
             InvokeMethod(ui, "UpdateRaceHud");
             SaveComposited(mainCam, uiCam, ui, rt3d, rtBlack, rtWhite, "07_Race_Tollgate_BonnetView.png");

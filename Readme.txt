@@ -30,8 +30,9 @@ Blender 5.3製の全33車種・首都高建造物13種と、かわいい2D美少
   シフトダウン  : Q / Left Ctrl (MT時)
   サイドブレーキ: Space
   パッシング    : F
-  カメラ切替    : C
-  ポーズ        : Esc
+  視点切替      : C / V（画面左上の CAM クリックでも切替OK）
+  画面モード切替: Command + Enter（Win: Alt + Enter）
+  ポーズ / 終了 : Esc（タイトル・ポーズ画面に「ゲーム終了」あり）
 
 [ゲームパッド (Xbox / DualSense / 汎用)]
   アクセル      : RT / R2

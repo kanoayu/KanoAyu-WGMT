@@ -54,6 +54,18 @@ namespace KanoAyuWGMT.Core
             }
         }
 
+        public FullscreenState ToggleFullscreen()
+        {
+            GameSettingsData s = SaveDataManager.Data.settings;
+            FullscreenState next = s.fullscreen == (int)FullscreenState.Fullscreen
+                ? FullscreenState.Windowed
+                : FullscreenState.Fullscreen;
+            s.fullscreen = (int)next;
+            ApplyDisplay(s.resolutionIndex, next, (VSyncState)s.vsync, s.targetFps);
+            SaveDataManager.Save();
+            return next;
+        }
+
         public void ApplyDisplay(int resIndex, FullscreenState fs, VSyncState vsync, int targetFps)
         {
             QualitySettings.vSyncCount = vsync == VSyncState.On ? 1 : 0;
@@ -64,18 +76,24 @@ namespace KanoAyuWGMT.Core
                 return;
             }
 
-            Resolution[] available = Screen.resolutions;
-            FullScreenMode mode = fs == FullscreenState.Fullscreen ? FullScreenMode.FullScreenWindow : FullScreenMode.Windowed;
-
-            if (available != null && available.Length > 0)
+            if (fs == FullscreenState.Fullscreen)
             {
-                int clamped = Mathf.Clamp(resIndex, 0, available.Length - 1);
-                Resolution chosen = available[available.Length - 1 - clamped];
-                Screen.SetResolution(chosen.width, chosen.height, mode);
+                Resolution[] available = Screen.resolutions;
+                if (available != null && available.Length > 0)
+                {
+                    Resolution maxRes = available[available.Length - 1];
+                    Screen.SetResolution(maxRes.width, maxRes.height, FullScreenMode.FullScreenWindow);
+                    return;
+                }
+
+                Screen.fullScreenMode = FullScreenMode.FullScreenWindow;
                 return;
             }
 
-            Screen.fullScreenMode = mode;
+            int sysW = Display.main != null ? Display.main.systemWidth : 1280;
+            int winW = sysW >= 2200 ? 1600 : 1280;
+            int winH = sysW >= 2200 ? 900 : 720;
+            Screen.SetResolution(winW, winH, FullScreenMode.Windowed);
         }
 
         public void ApplyPostProcess(AssistState bloomState, AssistState blurState)

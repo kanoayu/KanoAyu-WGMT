@@ -188,7 +188,7 @@ namespace KanoAyuWGMT.Editor
             SetProp(race, "ElapsedTime", 24.116f);
             StageYellowTruckAhead(world.ActiveSpline, 272f, 2.8f);
             race.TriggerCutIn("char_protagonist", "「きゃーっ！300キロとっぱー！目がきらきらしちゃう〜！」", 5.0f);
-            PositionChaseCamera(mainCam, race.PlayerVehicle.transform, new Vector3(0f, 1.48f, -4.45f), new Vector3(0f, 0.90f, 16f), 58f);
+            PositionChaseCamera(mainCam, race.PlayerVehicle.transform, new Vector3(0f, 1.96f, -6.10f), new Vector3(0f, 0.92f, 9.5f), 60f);
             world.UpdateRollingLights();
             InvokeMethod(ui, "UpdateRaceHud");
             SaveComposited(mainCam, uiCam, ui, rt3d, rtBlack, rtWhite, "05_Race_Wangan_320kmh_HUD.png");
@@ -208,7 +208,7 @@ namespace KanoAyuWGMT.Editor
             SetProp(race, "RemainingTimeSec", 184f);
             SetProp(race, "ElapsedTime", 21.402f);
             race.TriggerCutIn("char_ep03", "「ふふん♪ わたしのきいろいFD、おいかけられるかな〜？」", 5.0f);
-            PositionChaseCamera(mainCam, race.PlayerVehicle.transform, new Vector3(0.45f, 1.52f, -4.55f), new Vector3(-0.15f, 0.92f, 16f), 58f);
+            PositionChaseCamera(mainCam, race.PlayerVehicle.transform, new Vector3(0.42f, 1.98f, -6.15f), new Vector3(-0.15f, 0.92f, 9.5f), 60f);
             world.UpdateRollingLights();
             InvokeMethod(ui, "UpdateRaceHud");
             SaveComposited(mainCam, uiCam, ui, rt3d, rtBlack, rtWhite, "06_Race_C1_TokyoTower_Battle.png");

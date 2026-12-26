@@ -62,6 +62,7 @@ namespace KanoAyuWGMT.Core
         public int selectedTuning = (int)TuningTier.Street600;
         public int selectedBalance = (int)HandlingBalance.BalancedB;
         public int selectedTransmission = (int)TransmissionMode.Automatic;
+        public int selectedCameraView = (int)CameraViewMode.ChaseDynamic;
         public int selectedTraffic = (int)TrafficDensity.Normal;
         public int clearedEpisodes = 0;
         public int storyStepTunePs = 400;

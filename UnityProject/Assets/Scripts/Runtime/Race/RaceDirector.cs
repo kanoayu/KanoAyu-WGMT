@@ -268,6 +268,8 @@ namespace KanoAyuWGMT.Race
             if (InputHub.Instance != null && InputHub.Instance.CameraPressed)
             {
                 RaceCameraRig.Instance?.CycleViewMode();
+                AudioDirector.Instance?.PlaySfx("UI_Confirm", 0.7f);
+                UI.ArcadeUIRoot.Instance?.NotifyCameraSwitched();
             }
 
             if (Phase == RacePhase.Countdown)

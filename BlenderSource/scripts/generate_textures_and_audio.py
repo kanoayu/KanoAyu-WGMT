@@ -117,7 +117,8 @@ def _generate_automotive_pbr(rng: np.random.Generator) -> None:
     dp.ellipse([pw - 108, 26, pw - 86, 48], fill=(160, 166, 172), outline=(90, 96, 102), width=2)
     dp.text((155, 22), "品川 330", font=_font(FONT_JP, 54), fill=(18, 88, 52))
     dp.text((48, 122), "りん", font=_font(FONT_JP, 66), fill=(18, 88, 52))
-    dp.text((196, 92), "・3 24", font=_font(FONT_NUM, 114), fill=(18, 88, 52))
+    dp.ellipse([198, 152, 218, 172], fill=(18, 88, 52))
+    dp.text((230, 92), "3 24", font=_font(FONT_NUM, 114), fill=(18, 88, 52))
     _save_tex(plate, "License_Plate_JDM.png")
 
     # 4. Honeycomb Radiator Grille Mesh

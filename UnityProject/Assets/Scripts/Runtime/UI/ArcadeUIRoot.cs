@@ -42,6 +42,8 @@ namespace KanoAyuWGMT.UI
         private Text _rivalNameHudText;
         private Text _countdownText;
         private Text _extendToastText;
+        private Text _camHudText;
+        private float _camToastTimer;
         private RawImage _hudPartnerFace;
         private RawImage _hudRivalFace;
         private GameObject _rivalBox;
@@ -136,8 +138,53 @@ namespace KanoAyuWGMT.UI
             }
         }
 
+        public void NotifyCameraSwitched()
+        {
+            _camToastTimer = 1.8f;
+            UpdateCamHudLabel();
+        }
+
+        private void UpdateCamHudLabel()
+        {
+            if (_camHudText == null)
+            {
+                return;
+            }
+
+            string label = Vehicle.RaceCameraRig.Instance != null
+                ? Vehicle.RaceCameraRig.Instance.GetViewLabel()
+                : "標準チェイス";
+            _camHudText.text = $"CAM [C/V]: {label}";
+        }
+
+        private static void QuitGame()
+        {
+            PlayClick();
+            SaveDataManager.Save();
+#if UNITY_EDITOR
+            UnityEditor.EditorApplication.isPlaying = false;
+#else
+            Application.Quit();
+#endif
+        }
+
         private void Update()
         {
+            if (InputHub.Instance != null && InputHub.Instance.FullscreenTogglePressed)
+            {
+                PlayClick();
+                GraphicsConfigurator.Instance?.ToggleFullscreen();
+                if (_screen == ScreenState.Options)
+                {
+                    NavigateTo(ScreenState.Options);
+                }
+            }
+
+            if (_camToastTimer > 0f)
+            {
+                _camToastTimer = Mathf.Max(0f, _camToastTimer - Time.unscaledDeltaTime);
+            }
+
             if (_screen == ScreenState.Racing)
             {
                 UpdateRaceHud();
@@ -179,36 +226,41 @@ namespace KanoAyuWGMT.UI
             MakeText(root.transform, "WGMT", 82, Color.white, TextAnchor.MiddleLeft, new Vector2(0.05f, 0.67f), new Vector2(0.55f, 0.84f), useNumFont: true);
             MakeText(root.transform, "東京首都高 深夜最高速バトル  ×  33車種・美少女ライバル12話", 18, AmberAccent, TextAnchor.MiddleLeft, new Vector2(0.055f, 0.62f), new Vector2(0.56f, 0.68f));
 
-            MakeArcadeButton(root.transform, "STORY MODE   |   ストーリーモード", new Vector2(0.05f, 0.48f), new Vector2(0.46f, 0.57f), CyanAccent, () =>
+            MakeArcadeButton(root.transform, "STORY MODE   |   ストーリーモード", new Vector2(0.05f, 0.50f), new Vector2(0.46f, 0.58f), CyanAccent, () =>
             {
                 PlayClick();
                 _pendingMode = GameModeType.Story;
                 NavigateTo(ScreenState.StorySelect);
             });
 
-            MakeArcadeButton(root.transform, "ARCADE MODE   |   アーケード対戦", new Vector2(0.05f, 0.37f), new Vector2(0.46f, 0.46f), AmberAccent, () =>
+            MakeArcadeButton(root.transform, "ARCADE MODE   |   アーケード対戦", new Vector2(0.05f, 0.40f), new Vector2(0.46f, 0.48f), AmberAccent, () =>
             {
                 PlayClick();
                 _pendingMode = GameModeType.Arcade;
                 NavigateTo(ScreenState.CarCourseSelect);
             });
 
-            MakeArcadeButton(root.transform, "TIME ATTACK   |   タイムアタック", new Vector2(0.05f, 0.26f), new Vector2(0.46f, 0.35f), new Color(0.32f, 0.95f, 0.62f), () =>
+            MakeArcadeButton(root.transform, "TIME ATTACK   |   タイムアタック", new Vector2(0.05f, 0.30f), new Vector2(0.46f, 0.38f), new Color(0.32f, 0.95f, 0.62f), () =>
             {
                 PlayClick();
                 _pendingMode = GameModeType.TimeAttack;
                 NavigateTo(ScreenState.CarCourseSelect);
             });
 
-            MakeArcadeButton(root.transform, "OPTIONS / PROFILE   |   キャラ・設定", new Vector2(0.05f, 0.15f), new Vector2(0.46f, 0.24f), new Color(0.76f, 0.56f, 1.0f), () =>
+            MakeArcadeButton(root.transform, "OPTIONS / PROFILE   |   キャラ・設定", new Vector2(0.05f, 0.20f), new Vector2(0.46f, 0.28f), new Color(0.76f, 0.56f, 1.0f), () =>
             {
                 PlayClick();
                 _optionsTab = 0;
                 NavigateTo(ScreenState.Options);
             });
 
+            MakeArcadeButton(root.transform, "QUIT GAME   |   ゲーム終了", new Vector2(0.05f, 0.10f), new Vector2(0.46f, 0.18f), RedAccent, () =>
+            {
+                QuitGame();
+            });
+
             string api = GraphicsConfigurator.Instance != null ? GraphicsConfigurator.Instance.GetApiSummary() : SystemInfo.graphicsDeviceType.ToString();
-            MakeText(root.transform, $"API: {api}   |   DRIVER: {SaveDataManager.Data.driverName}   |   KEYBOARD & GAMEPAD READY", 14, new Color(0.75f, 0.85f, 0.98f, 0.85f), TextAnchor.MiddleLeft, new Vector2(0.05f, 0.03f), new Vector2(0.54f, 0.09f));
+            MakeText(root.transform, $"API: {api}   |   Cmd+Enter: 画面切替   |   C / V: 視点切替", 13, new Color(0.75f, 0.85f, 0.98f, 0.88f), TextAnchor.MiddleLeft, new Vector2(0.05f, 0.02f), new Vector2(0.55f, 0.08f));
             Debug.Log("[WGMT] TitleView Ready");
         }
 
@@ -600,25 +652,26 @@ namespace KanoAyuWGMT.UI
             InputActionId[] acts =
             {
                 InputActionId.Throttle, InputActionId.Brake, InputActionId.SteerLeft, InputActionId.SteerRight,
-                InputActionId.ShiftUp, InputActionId.ShiftDown, InputActionId.Handbrake, InputActionId.PassFlash
+                InputActionId.ShiftUp, InputActionId.ShiftDown, InputActionId.Handbrake, InputActionId.PassFlash,
+                InputActionId.CameraSwitch
             };
 
             for (int i = 0; i < acts.Length; i++)
             {
                 InputActionId a = acts[i];
-                float yTop = 0.92f - i * 0.105f;
+                float yTop = 0.94f - i * 0.097f;
                 string kb = InputHub.Instance != null ? InputHub.Instance.GetBindingLabel(a, InputDeviceKind.Keyboard) : "-";
                 string pd = InputHub.Instance != null ? InputHub.Instance.GetBindingLabel(a, InputDeviceKind.Gamepad) : "-";
 
-                MakeText(card.transform, a.ToString().ToUpperInvariant(), 17, Color.white, TextAnchor.MiddleLeft, new Vector2(0.05f, yTop - 0.085f), new Vector2(0.28f, yTop));
-                MakeArcadeButton(card.transform, $"KEY: {kb}", new Vector2(0.30f, yTop - 0.085f), new Vector2(0.61f, yTop), CyanAccent, () =>
+                MakeText(card.transform, a.ToString().ToUpperInvariant(), 16, Color.white, TextAnchor.MiddleLeft, new Vector2(0.05f, yTop - 0.078f), new Vector2(0.28f, yTop));
+                MakeArcadeButton(card.transform, $"KEY: {kb}", new Vector2(0.30f, yTop - 0.078f), new Vector2(0.61f, yTop), CyanAccent, () =>
                 {
                     InputHub.Instance?.BeginRebind(a, InputDeviceKind.Keyboard, _ => NavigateTo(ScreenState.Options));
-                }, fontSize: 15);
-                MakeArcadeButton(card.transform, $"PAD: {pd}", new Vector2(0.64f, yTop - 0.085f), new Vector2(0.95f, yTop), AmberAccent, () =>
+                }, fontSize: 14);
+                MakeArcadeButton(card.transform, $"PAD: {pd}", new Vector2(0.64f, yTop - 0.078f), new Vector2(0.95f, yTop), AmberAccent, () =>
                 {
                     InputHub.Instance?.BeginRebind(a, InputDeviceKind.Gamepad, _ => NavigateTo(ScreenState.Options));
-                }, fontSize: 15);
+                }, fontSize: 14);
             }
         }
 
@@ -644,6 +697,19 @@ namespace KanoAyuWGMT.UI
             _remainDistText.horizontalOverflow = HorizontalWrapMode.Overflow;
             _timerText.verticalOverflow = VerticalWrapMode.Overflow;
             _timerText.horizontalOverflow = HorizontalWrapMode.Overflow;
+
+            // Clickable CAM [C/V] pill directly beneath TOTAL TIME
+            Image camBtnBg = MakeSolidBox(_hudPanel.transform, new Vector2(0.024f, 0.728f), new Vector2(0.205f, 0.768f), new Color(0.06f, 0.10f, 0.18f, 0.88f));
+            camBtnBg.raycastTarget = true;
+            Button camBtn = camBtnBg.gameObject.AddComponent<Button>();
+            camBtn.onClick.AddListener(() =>
+            {
+                PlayClick();
+                Vehicle.RaceCameraRig.Instance?.CycleViewMode();
+                NotifyCameraSwitched();
+            });
+            _camHudText = MakeText(camBtnBg.transform, "CAM [C/V]: 標準チェイス", 12, CyanAccent, TextAnchor.MiddleCenter, new Vector2(0.03f, 0.05f), new Vector2(0.97f, 0.95f));
+            _camHudText.horizontalOverflow = HorizontalWrapMode.Overflow;
 
             // 2. TOP-CENTER: Iconic Blue/Red Highway Turn-Direction Sign
             _turnSign = new GameObject("TurnSign", typeof(RectTransform), typeof(TurnSignGraphic)).GetComponent<TurnSignGraphic>();
@@ -834,8 +900,22 @@ namespace KanoAyuWGMT.UI
 
             if (_extendToastText != null)
             {
-                _extendToastText.text = rd.TimeExtendToastTimer > 0f ? "CHECKPOINT!  TIME +25\"" : "";
+                if (rd.TimeExtendToastTimer > 0f)
+                {
+                    _extendToastText.text = "CHECKPOINT!  TIME +25\"";
+                }
+                else if (_camToastTimer > 0f)
+                {
+                    string lbl = Vehicle.RaceCameraRig.Instance != null ? Vehicle.RaceCameraRig.Instance.GetViewLabel() : "";
+                    _extendToastText.text = $"VIEW: {lbl}";
+                }
+                else
+                {
+                    _extendToastText.text = "";
+                }
             }
+
+            UpdateCamHudLabel();
 
             bool showCutIn = rd.ActiveCutInTimer > 0f && !string.IsNullOrEmpty(rd.ActiveCutInCharId);
             _cutInBanner.SetActive(showCutIn);
@@ -928,12 +1008,22 @@ namespace KanoAyuWGMT.UI
         private void BuildPauseOverlay()
         {
             GameObject root = MakePanel("PauseOverlay");
-            MakeBackdropTint(root.transform, new Color(0.01f, 0.02f, 0.05f, 0.72f));
-            MakeText(root.transform, "PAUSED", 58, CyanAccent, TextAnchor.MiddleCenter, new Vector2(0.30f, 0.65f), new Vector2(0.70f, 0.80f), useNumFont: true);
+            MakeBackdropTint(root.transform, new Color(0.01f, 0.02f, 0.05f, 0.78f));
+            MakeText(root.transform, "PAUSED", 56, CyanAccent, TextAnchor.MiddleCenter, new Vector2(0.30f, 0.69f), new Vector2(0.70f, 0.83f), useNumFont: true);
 
-            MakeArcadeButton(root.transform, "RESUME  |  再開", new Vector2(0.34f, 0.48f), new Vector2(0.66f, 0.58f), CyanAccent, () => NavigateTo(ScreenState.Racing));
-            MakeArcadeButton(root.transform, "OPTIONS  |  設定", new Vector2(0.34f, 0.35f), new Vector2(0.66f, 0.45f), AmberAccent, () => NavigateTo(ScreenState.Options));
-            MakeArcadeButton(root.transform, "TITLE  |  タイトルへ", new Vector2(0.34f, 0.22f), new Vector2(0.66f, 0.32f), RedAccent, () => NavigateTo(ScreenState.Title));
+            string curView = Vehicle.RaceCameraRig.Instance != null ? Vehicle.RaceCameraRig.Instance.GetViewLabel() : "標準チェイス";
+            MakeArcadeButton(root.transform, "RESUME  |  レース再開", new Vector2(0.32f, 0.56f), new Vector2(0.68f, 0.65f), CyanAccent, () => NavigateTo(ScreenState.Racing));
+            MakeArcadeButton(root.transform, $"CAMERA  |  視点切替 ({curView})", new Vector2(0.32f, 0.45f), new Vector2(0.68f, 0.54f), new Color(0.32f, 0.95f, 0.62f), () =>
+            {
+                PlayClick();
+                Vehicle.RaceCameraRig.Instance?.CycleViewMode();
+                NotifyCameraSwitched();
+                NavigateTo(ScreenState.Paused);
+            });
+            MakeArcadeButton(root.transform, "OPTIONS  |  設定", new Vector2(0.32f, 0.34f), new Vector2(0.68f, 0.43f), AmberAccent, () => NavigateTo(ScreenState.Options));
+            MakeArcadeButton(root.transform, "TITLE  |  タイトルへ戻る", new Vector2(0.32f, 0.23f), new Vector2(0.68f, 0.32f), new Color(0.76f, 0.56f, 1.0f), () => NavigateTo(ScreenState.Title));
+            MakeArcadeButton(root.transform, "QUIT GAME  |  ゲーム終了", new Vector2(0.32f, 0.12f), new Vector2(0.68f, 0.21f), RedAccent, () => QuitGame());
+            MakeText(root.transform, "Cmd+Enter: フルスクリーン/ウィンドウ切替   |   C / V: 視点切替   |   Esc: 再開", 14, new Color(0.80f, 0.88f, 0.98f), TextAnchor.MiddleCenter, new Vector2(0.20f, 0.03f), new Vector2(0.80f, 0.09f));
         }
 
         private void BuildResultView()

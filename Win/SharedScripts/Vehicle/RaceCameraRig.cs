@@ -48,12 +48,26 @@ namespace KanoAyuWGMT.Vehicle
             _garageOrbit = false;
             _followYawOffset = 0f;
             _accelLag = 0f;
+            ViewMode = (CameraViewMode)Mathf.Clamp(SaveDataManager.Data.selectedCameraView, 0, 3);
         }
 
         public void CycleViewMode()
         {
             int next = ((int)ViewMode + 1) % 4;
             ViewMode = (CameraViewMode)next;
+            SaveDataManager.Data.selectedCameraView = next;
+            SaveDataManager.Save();
+        }
+
+        public string GetViewLabel()
+        {
+            switch (ViewMode)
+            {
+                case CameraViewMode.ChaseWide: return "遠方ワイド";
+                case CameraViewMode.BonnetHood: return "ボンネット";
+                case CameraViewMode.BumperSense: return "バンパー一人称";
+                default: return "標準チェイス";
+            }
         }
 
         private void LateUpdate()
@@ -100,25 +114,25 @@ namespace KanoAyuWGMT.Vehicle
             switch (ViewMode)
             {
                 case CameraViewMode.ChaseWide:
-                    localOffset = new Vector3(0f, 2.35f, -6.75f - _accelLag * 1.15f);
-                    lookOffset = new Vector3(0f, 0.95f, 14f);
-                    targetFov = Mathf.Lerp(62f, 84f, speedNorm);
+                    localOffset = new Vector3(0f, 2.45f, -7.75f - _accelLag * 0.70f);
+                    lookOffset = new Vector3(0f, 0.96f, 11.5f);
+                    targetFov = Mathf.Lerp(62f, 74f, speedNorm);
                     break;
                 case CameraViewMode.BonnetHood:
-                    localOffset = new Vector3(0f, 1.16f, 0.55f);
-                    lookOffset = new Vector3(0f, 0.95f, 28f);
-                    targetFov = Mathf.Lerp(66f, 86f, speedNorm);
+                    localOffset = new Vector3(0f, 1.26f, 0.42f);
+                    lookOffset = new Vector3(0f, 1.04f, 28f);
+                    targetFov = Mathf.Lerp(64f, 78f, speedNorm);
                     break;
                 case CameraViewMode.BumperSense:
-                    localOffset = new Vector3(0f, 0.58f, 2.15f);
-                    lookOffset = new Vector3(0f, 0.52f, 34f);
-                    targetFov = Mathf.Lerp(70f, 92f, speedNorm);
+                    localOffset = new Vector3(0f, 0.58f, 2.48f);
+                    lookOffset = new Vector3(0f, 0.54f, 34f);
+                    targetFov = Mathf.Lerp(68f, 84f, speedNorm);
                     break;
                 default:
-                    // Authentic WMMT lower planted rear framing: muscular car presence!
-                    localOffset = new Vector3(0f, 1.48f, -4.35f - _accelLag * 0.52f);
-                    lookOffset = new Vector3(0f, 0.90f, 14.5f);
-                    targetFov = Mathf.Lerp(53f, 64f, speedNorm);
+                    // Comfortable WMMT rear framing: whole car, rear tires & road visible ahead
+                    localOffset = new Vector3(0f, 1.96f, -6.10f - _accelLag * 0.55f);
+                    lookOffset = new Vector3(0f, 0.92f, 9.5f);
+                    targetFov = Mathf.Lerp(58f, 68f, speedNorm);
                     break;
             }
 

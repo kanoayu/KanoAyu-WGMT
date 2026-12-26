@@ -23,6 +23,7 @@ namespace KanoAyuWGMT.Input
         public bool PassFlashPressed { get; private set; }
         public bool PassFlashHeld { get; private set; }
         public bool CameraPressed { get; private set; }
+        public bool FullscreenTogglePressed { get; private set; }
         public bool PausePressed { get; private set; }
         public bool ConfirmPressed { get; private set; }
         public bool CancelPressed { get; private set; }
@@ -119,6 +120,7 @@ namespace KanoAyuWGMT.Input
             PassFlashPressed = false;
             PassFlashHeld = false;
             CameraPressed = false;
+            FullscreenTogglePressed = false;
             PausePressed = false;
             ConfirmPressed = false;
             CancelPressed = false;
@@ -173,9 +175,22 @@ namespace KanoAyuWGMT.Input
             HandbrakeHeld = IsKeyHeld(kb, InputActionId.Handbrake);
             PassFlashPressed = IsKeyDown(kb, InputActionId.PassFlash);
             PassFlashHeld = IsKeyHeld(kb, InputActionId.PassFlash);
-            CameraPressed = IsKeyDown(kb, InputActionId.CameraSwitch);
+            CameraPressed = IsKeyDown(kb, InputActionId.CameraSwitch) || kb.vKey.wasPressedThisFrame;
             PausePressed = IsKeyDown(kb, InputActionId.Pause);
-            ConfirmPressed = kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame;
+
+            bool cmdOrAlt = kb.leftCommandKey.isPressed || kb.rightCommandKey.isPressed
+                || kb.leftAltKey.isPressed || kb.rightAltKey.isPressed;
+            bool enterDown = kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame;
+
+            if (cmdOrAlt && enterDown)
+            {
+                FullscreenTogglePressed = true;
+            }
+            else if (enterDown)
+            {
+                ConfirmPressed = true;
+            }
+
             CancelPressed = kb.escapeKey.wasPressedThisFrame || kb.backspaceKey.wasPressedThisFrame;
 
             if (moved)

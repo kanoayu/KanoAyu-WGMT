@@ -257,8 +257,75 @@ def _generate_skyline_and_signs(rng: np.random.Generator) -> None:
         ds.text((360, 382), arrows, font=_font(FONT_JP, 76), fill=(252, 252, 252))
         _save_tex(sig, fname)
 
-    make_shuto_sign("Sign_Shuto_C1.png", "C1", "都心環状線", "銀座・芝公園", "GINZA / SHIBA PARK / SHIBUYA", "↓　　↓")
-    make_shuto_sign("Sign_Shuto_Wangan.png", "B", "湾岸線", "お台場・羽田", "ODAIBA / HANEDA / YOKOHAMA", "↓　↓　↓")
+    make_shuto_sign("Sign_Shuto_C1.png", "C1", "都心環状線", "銀座・江戸橋", "GINZA / EDOBASHI / KANDABASHI", "↓　　↓")
+    make_shuto_sign("Sign_Shuto_C1_Shiba.png", "C1", "都心環状線", "芝公園・浜崎橋", "SHIBA PARK / HAMAZAKIBASHI", "↓　　↓")
+    make_shuto_sign("Sign_Shuto_Wangan.png", "B", "湾岸線", "お台場・辰巳", "ODAIBA / TATSUMI / ARIAKE", "↓　↓　↓")
+    make_shuto_sign("Sign_Shuto_Wangan_Haneda.png", "B", "湾岸線", "大井・羽田空港", "OI / HANEDA / KAWASAKI", "↓　↓　↓")
+
+    # 9b. Authentic Shuto Expressway Ceramic Tiled Tunnel Wall (with safety orange waist stripe!)
+    tt_w, tt_h = 512, 512
+    t_wall = Image.new("RGB", (tt_w, tt_h), (206, 202, 188))
+    dtw = ImageDraw.Draw(t_wall)
+    for y in range(0, tt_h, 32):
+        shade_v = 1.0 - (y / tt_h) * 0.24
+        for x in range(0, tt_w, 64):
+            off = 32 if (y // 32) % 2 else 0
+            x0 = (x + off) % tt_w
+            v_jit = float(rng.uniform(-6, 6))
+            c = (
+                int(max(60, min(230, (206 + v_jit) * shade_v))),
+                int(max(60, min(228, (202 + v_jit) * shade_v))),
+                int(max(60, min(220, (186 + v_jit) * shade_v))),
+            )
+            dtw.rectangle([x0, y, x0 + 62, y + 30], fill=c, outline=(126, 122, 112))
+    # Dark concrete ceiling edge + classic Shuto orange horizontal reflector band + lower curb band
+    dtw.rectangle([0, 0, tt_w, 64], fill=(64, 66, 70))
+    dtw.rectangle([0, 290, tt_w, 326], fill=(232, 112, 24))
+    dtw.rectangle([0, 326, tt_w, 338], fill=(42, 44, 48))
+    dtw.rectangle([0, tt_h - 68, tt_w, tt_h], fill=(82, 80, 76))
+    _save_tex(t_wall, "Tunnel_Tile_Albedo.png")
+
+    # 9c. Authentic Shuto Metallic Louvered Acoustic Sound Wall (NO fake Tron cyan!)
+    sw_w, sw_h = 512, 512
+    sw_img = Image.new("RGB", (sw_w, sw_h), (82, 92, 98))
+    dsw = ImageDraw.Draw(sw_img)
+    # Upper smoked-slate acoustic polycarbonate glazing strip
+    dsw.rectangle([0, 0, sw_w, 120], fill=(94, 112, 124))
+    dsw.rectangle([0, 116, sw_w, 128], fill=(56, 62, 68))
+    # Horizontal brushed aluminum acoustic louver slats
+    for y in range(128, sw_h, 16):
+        dsw.rectangle([0, y, sw_w, y + 6], fill=(104, 114, 118))
+        dsw.rectangle([0, y + 6, sw_w, y + 12], fill=(68, 76, 82))
+        dsw.rectangle([0, y + 12, sw_w, y + 16], fill=(44, 50, 56))
+    # Vertical galvanized H-beam steel posts every 128px
+    for x in range(0, sw_w, 128):
+        dsw.rectangle([x, 0, x + 16, sw_h], fill=(122, 128, 134))
+        dsw.rectangle([x + 16, 0, x + 22, sw_h], fill=(52, 58, 64))
+    _save_tex(sw_img, "SoundWall_Acoustic_Albedo.png")
+
+    # 9d. Original Parody Tokyo Ginza / Shimbashi Rooftop & Facade Billboard Atlas (1024x1024)
+    bb = Image.new("RGB", (1024, 1024), (16, 20, 28))
+    dbb = ImageDraw.Draw(bb)
+    ads = [
+        ("かのあゆ電機", "KANOAYU ELECTRONICS", (18, 62, 148), (255, 224, 68)),
+        ("首都高珈琲", "MIDNIGHT ROAST", (92, 42, 18), (255, 232, 188)),
+        ("ひよりんバーガー", "FRESH & HOT 24H", (168, 28, 36), (255, 248, 220)),
+        ("東京ベイホテル", "BAYVIEW TOWER", (24, 48, 88), (190, 230, 255)),
+        ("湾岸テクノ", "PORT LOGISTICS", (16, 86, 68), (220, 255, 236)),
+        ("深夜ラーメン 凛", "TONKOTSU TOKYO", (128, 22, 18), (255, 210, 90)),
+        ("ミライ不動産", "GINZA REAL ESTATE", (42, 34, 88), (242, 226, 255)),
+        ("スターライン損保", "HIGHWAY SUPPORT", (18, 72, 106), (255, 255, 255)),
+    ]
+    for idx, (jp, en, bg_c, fg_c) in enumerate(ads):
+        col = idx % 2
+        row = idx // 2
+        x0, y0 = col * 512 + 12, row * 256 + 12
+        x1, y1 = col * 512 + 500, row * 256 + 244
+        dbb.rounded_rectangle([x0, y0, x1, y1], radius=16, fill=bg_c, outline=(240, 242, 246), width=8)
+        dbb.text((x0 + 28, y0 + 38), jp, font=_font(FONT_JP, 58), fill=fg_c)
+        dbb.text((x0 + 32, y0 + 132), en, font=_font(FONT_NUM, 38), fill=(242, 246, 252))
+        dbb.rectangle([x0 + 24, y1 - 36, x1 - 24, y1 - 22], fill=fg_c)
+    _save_tex(bb, "Tokyo_Billboard_Atlas.png")
 
     # 10. ETC Tollgate Illuminated Banner (1024x256)
     etc = Image.new("RGB", (1024, 256), (48, 20, 108))

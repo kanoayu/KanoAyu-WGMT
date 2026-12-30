@@ -43,7 +43,8 @@ namespace KanoAyuWGMT.Race
         private GameObject _garageStage;
         private GameObject _garageCarObj;
         private GameObject _vehiclesRoot;
-        private float _courseRaceLen = 4000f;
+        private float _courseRaceLen = 14800f;
+        private int _checkpointsHit;
         private int _lastCountdownInt = 4;
         private bool _triggered300CutIn;
         private bool _triggeredOvertakeCutIn;
@@ -233,7 +234,8 @@ namespace KanoAyuWGMT.Race
             Sector2Time = 0f;
             Sector3Time = 0f;
             RemainingMeters = _courseRaceLen;
-            RemainingTimeSec = ActiveCourse == CourseId.WanganBayshore ? 275f : 195f;
+            RemainingTimeSec = ActiveCourse == CourseId.WanganBayshore ? 300f : 275f;
+            _checkpointsHit = 0;
             TimeExtendToastTimer = 0f;
             GapMeters = 0f;
             LastOutcome = ResultOutcome.None;
@@ -379,19 +381,29 @@ namespace KanoAyuWGMT.Race
         private void TrackSectors()
         {
             float p = PlayerVehicle.TotalProgressMeters;
-            if (Sector1Time <= 0f && p >= _courseRaceLen * 0.333f)
+            if (_checkpointsHit == 0 && p >= _courseRaceLen * 0.25f)
             {
+                _checkpointsHit = 1;
                 Sector1Time = ElapsedTime;
-                RemainingTimeSec += 25f;
-                TimeExtendToastTimer = 2.4f;
+                RemainingTimeSec += 45f;
+                TimeExtendToastTimer = 2.6f;
                 AudioDirector.Instance?.PlaySfx("UI_Confirm", 0.9f);
             }
 
-            if (Sector2Time <= 0f && p >= _courseRaceLen * 0.666f)
+            if (_checkpointsHit == 1 && p >= _courseRaceLen * 0.50f)
             {
+                _checkpointsHit = 2;
                 Sector2Time = ElapsedTime;
-                RemainingTimeSec += 25f;
-                TimeExtendToastTimer = 2.4f;
+                RemainingTimeSec += 45f;
+                TimeExtendToastTimer = 2.6f;
+                AudioDirector.Instance?.PlaySfx("UI_Confirm", 0.9f);
+            }
+
+            if (_checkpointsHit == 2 && p >= _courseRaceLen * 0.75f)
+            {
+                _checkpointsHit = 3;
+                RemainingTimeSec += 45f;
+                TimeExtendToastTimer = 2.6f;
                 AudioDirector.Instance?.PlaySfx("UI_Confirm", 0.9f);
             }
 

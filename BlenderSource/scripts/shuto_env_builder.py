@@ -1,19 +1,22 @@
 """Blender 5.3 generator for Tokyo Shuto Expressway landmarks & traffic vehicles.
 
-Produces 13 FBX assets (+ saved .blend sources):
+Produces 16 FBX assets (+ saved .blend sources):
 1. Shuto_OverheadSignGantry
-2. Shuto_StreetLamp_Double
-3. Shuto_TollBooth
-4. Shuto_TunnelPortal
-5. Shuto_ConcretePillar
-6. Tokyo_RedTower
-7. Tokyo_SuspensionBridge
-8. Skyscraper_ShiodomeTower
-9. Skyscraper_RoppongiHex
-10. Skyscraper_MarunouchiGlass
-11. Tokyo_BayGantryCrane
-12. Traffic_DeliveryTruck
-13. Traffic_CommuterSedan
+2. Shuto_OverheadSignGantry2 (Shiba Park / Haneda variant)
+3. Shuto_StreetLamp_Double
+4. Shuto_TollBooth
+5. Shuto_TunnelPortal
+6. Shuto_ConcretePillar
+7. Tokyo_RedTower
+8. Tokyo_SuspensionBridge
+9. Tokyo_OdaibaFerrisWheel (115m Palette Town homage)
+10. Tokyo_OdaibaSphereBldg (Odaiba TV station sphere grid homage)
+11. Skyscraper_ShiodomeTower
+12. Skyscraper_RoppongiHex
+13. Skyscraper_MarunouchiGlass
+14. Tokyo_BayGantryCrane
+15. Traffic_DeliveryTruck
+16. Traffic_CommuterSedan
 """
 
 import math
@@ -604,21 +607,132 @@ def build_traffic_sedan() -> None:
     _finish("Traffic_CommuterSedan", bm, [m_body, m_trim, m_chrome, m_glass, m_tire, m_rim, m_hl, m_tl, m_turn, m_plate])
 
 
+def build_sign_gantry2() -> None:
+    _clear_scene()
+    m_steel = _mat("Mat_SteelTruss", (0.28, 0.31, 0.35, 1.0), metallic=0.82, roughness=0.45)
+    m_sign_c1s = _mat("Mat_SignC1ShibaKanji", (1.0, 1.0, 1.0, 1.0), roughness=0.28, emission=(0.85, 0.95, 0.88, 1.0), emission_strength=0.65)
+    _link_tex(m_sign_c1s, _get_principled(m_sign_c1s), "Sign_Shuto_C1_Shiba.png", "Base Color")
+    _link_tex(m_sign_c1s, _get_principled(m_sign_c1s), "Sign_Shuto_C1_Shiba.png", "Emission Color")
+    m_sign_wh = _mat("Mat_SignWanganHanedaKanji", (1.0, 1.0, 1.0, 1.0), roughness=0.28, emission=(0.85, 0.95, 0.88, 1.0), emission_strength=0.65)
+    _link_tex(m_sign_wh, _get_principled(m_sign_wh), "Sign_Shuto_Wangan_Haneda.png", "Base Color")
+    _link_tex(m_sign_wh, _get_principled(m_sign_wh), "Sign_Shuto_Wangan_Haneda.png", "Emission Color")
+    m_lamp = _mat("Mat_GantryLamp", (1.0, 0.92, 0.72, 1.0), emission=(1.0, 0.90, 0.65, 1.0), emission_strength=6.0)
+    bm = bmesh.new()
+    span = 16.4
+    h = 7.6
+    for sx in (-1.0, 1.0):
+        _box(bm, (sx * span * 0.5, 0.0, h * 0.5), (0.65, 0.65, h), 0)
+        _box(bm, (sx * span * 0.5, 0.0, 0.5), (1.1, 1.1, 1.0), 0)
+    _box(bm, (0.0, 0.25, h - 0.3), (span + 0.6, 0.42, 0.42), 0)
+    _box(bm, (0.0, 0.25, h - 1.5), (span + 0.6, 0.42, 0.42), 0)
+    for k in range(-6, 7):
+        _box(bm, (k * 1.2, 0.25, h - 0.9), (0.14, 0.14, 1.25), 0, rot=(0.0, 0.55 if k % 2 == 0 else -0.55, 0.0))
+    for ox, smi in ((-3.5, 1), (3.5, 2)):
+        _box(bm, (ox, -0.30, h - 0.9), (5.88, 0.16, 2.82), 0)
+        _sign_board_box(bm, (ox, -0.52, h - 0.9), 5.65, 2.65, 0.14, smi, 0)
+        _box(bm, (ox, -0.92, h - 2.38), (3.8, 0.16, 0.10), 3)
+    _finish("Shuto_OverheadSignGantry2", bm, [m_steel, m_sign_c1s, m_sign_wh, m_lamp])
+
+
+def build_odaiba_ferris_wheel() -> None:
+    """115m Odaiba Giant Ferris Wheel homage (twin white A-frame towers + glowing neon rim + gondolas)."""
+    _clear_scene()
+    m_steel = _mat("Mat_FerrisWhite", (0.90, 0.92, 0.96, 1.0), metallic=0.40, roughness=0.35)
+    m_neon = _mat("Mat_FerrisNeon", (0.98, 0.56, 0.82, 1.0), emission=(1.0, 0.52, 0.86, 1.0), emission_strength=4.8)
+    m_gold = _mat("Mat_FerrisGold", (1.0, 0.82, 0.36, 1.0), emission=(1.0, 0.78, 0.30, 1.0), emission_strength=5.5)
+    m_base = _mat("Mat_FerrisBase", (0.20, 0.22, 0.26, 1.0), roughness=0.82)
+    bm = bmesh.new()
+    hub_z = 66.0
+    radius = 52.0
+    # Concrete base plinth
+    _box(bm, (0.0, 0.0, 4.0), (64.0, 28.0, 8.0), 3)
+    # Twin A-frame support legs
+    for sy in (-7.5, 7.5):
+        for sx in (-1.0, 1.0):
+            leg_cx = sx * 16.0
+            leg_cz = hub_z * 0.5 + 3.0
+            tilt = sx * math.atan2(32.0, hub_z)
+            _box(bm, (leg_cx, sy, leg_cz), (2.4, 2.4, 72.0), 0, rot=(0.0, tilt, 0.0))
+    # Central axle hub
+    _cyl(bm, (0.0, 0.0, hub_z), 4.2, 4.2, 18.0, 0, segments=16, axis="Y")
+    # Rim rings + 24 radial spokes + glowing inner/outer neon bands + gondola pods
+    n_seg = 24
+    for i in range(n_seg):
+        a0 = (i / n_seg) * math.pi * 2.0
+        a1 = ((i + 1) / n_seg) * math.pi * 2.0
+        am = (a0 + a1) * 0.5
+        seg_len = 2.0 * radius * math.sin(math.pi / n_seg) * 1.04
+        px = math.cos(am) * radius
+        pz = hub_z + math.sin(am) * radius
+        rim_mat = 1 if i % 2 == 0 else 2
+        _box(bm, (px, -2.6, pz), (1.4, 1.4, seg_len), rim_mat, rot=(0.0, -am, 0.0))
+        _box(bm, (px, 2.6, pz), (1.4, 1.4, seg_len), rim_mat, rot=(0.0, -am, 0.0))
+        # Inner glowing accent ring at 0.62 radius
+        pi_x = math.cos(am) * radius * 0.62
+        pi_z = hub_z + math.sin(am) * radius * 0.62
+        _box(bm, (pi_x, 0.0, pi_z), (1.1, 3.6, seg_len * 0.64), 2 if i % 2 == 0 else 1, rot=(0.0, -am, 0.0))
+        # Spoke wire & gondola pod
+        sx_mid = math.cos(a0) * radius * 0.5
+        sz_mid = hub_z + math.sin(a0) * radius * 0.5
+        _box(bm, (sx_mid, 0.0, sz_mid), (radius, 0.5, 0.5), 0, rot=(0.0, -a0, 0.0))
+        gx = math.cos(a0) * (radius + 2.4)
+        gz = hub_z + math.sin(a0) * (radius + 2.4)
+        _box(bm, (gx, 0.0, gz), (3.8, 3.8, 4.2), 2 if i % 3 == 0 else 1)
+    _finish("Tokyo_OdaibaFerrisWheel", bm, [m_steel, m_neon, m_gold, m_base])
+
+
+def build_odaiba_sphere_bldg() -> None:
+    """Odaiba futuristic TV station grid building homage with iconic giant suspended titanium sphere."""
+    _clear_scene()
+    m_grid = _mat("Mat_SphereFrame", (0.76, 0.80, 0.85, 1.0), metallic=0.65, roughness=0.32)
+    m_sphere = _mat("Mat_SphereSilver", (0.86, 0.89, 0.94, 1.0), metallic=0.92, roughness=0.14, emission=(0.42, 0.52, 0.72, 1.0), emission_strength=0.45)
+    m_win = _mat("Mat_SkyscraperCurtainWall", (0.85, 0.90, 1.0, 1.0), metallic=0.65, roughness=0.14, emission=(1.0, 1.0, 1.0, 1.0), emission_strength=1.2)
+    _link_tex(m_win, _get_principled(m_win), "Skyscraper_Windows_Albedo.png", "Base Color")
+    _link_tex(m_win, _get_principled(m_win), "Skyscraper_Windows_Emission.png", "Emission Color")
+    m_led = _mat("Mat_SphereBeacon", (1.0, 0.20, 0.16, 1.0), emission=(1.0, 0.18, 0.14, 1.0), emission_strength=8.0)
+    bm = bmesh.new()
+    # Lower podium
+    _box(bm, (0.0, 0.0, 12.0), (142.0, 48.0, 24.0), 2)
+    # Twin vertical wings
+    _box(bm, (-52.0, 0.0, 62.0), (38.0, 32.0, 76.0), 2)
+    _box(bm, (52.0, 0.0, 62.0), (38.0, 32.0, 76.0), 2)
+    # Upper lattice sky corridors framing the floating sphere
+    for cz in (50.0, 74.0, 98.0):
+        _box(bm, (0.0, 13.0, cz), (140.0, 6.0, 4.8), 0)
+        _box(bm, (0.0, -13.0, cz), (140.0, 6.0, 4.8), 0)
+    for cx in (-22.0, 0.0, 22.0):
+        _box(bm, (cx, 13.0, 74.0), (4.2, 6.0, 52.0), 0)
+        _box(bm, (cx, -13.0, 74.0), (4.2, 6.0, 52.0), 0)
+    _apply_box_uv(bm, scale_u=0.025, scale_v=0.022)
+    # Iconic 32m diameter suspended titanium observation sphere
+    ret = bmesh.ops.create_uvsphere(bm, u_segments=28, v_segments=18, radius=16.5, matrix=Matrix.Translation((0.0, 0.0, 76.0)))
+    for f in {f for v in ret["verts"] for f in v.link_faces}:
+        f.material_index = 1
+        f.smooth = True
+    # Rooftop aviation beacons
+    for bx in (-58.0, 58.0):
+        _box(bm, (bx, 0.0, 102.0), (1.8, 1.8, 2.2), 3)
+    _finish("Tokyo_OdaibaSphereBldg", bm, [m_grid, m_sphere, m_win, m_led])
+
+
 def main() -> None:
     build_sign_gantry()
+    build_sign_gantry2()
     build_street_lamp()
     build_toll_booth()
     build_tunnel_portal()
     build_concrete_pillar()
     build_tokyo_red_tower()
     build_suspension_bridge()
+    build_odaiba_ferris_wheel()
+    build_odaiba_sphere_bldg()
     build_skyscraper("Skyscraper_ShiodomeTower", 28.0, 22.0, 130.0, "stepped", (0.72, 0.86, 1.0, 1.0))
     build_skyscraper("Skyscraper_RoppongiHex", 32.0, 32.0, 165.0, "hex", (1.0, 0.84, 0.58, 1.0))
     build_skyscraper("Skyscraper_MarunouchiGlass", 24.0, 24.0, 108.0, "glass", (0.62, 0.90, 1.0, 1.0))
     build_gantry_crane()
     build_traffic_truck()
     build_traffic_sedan()
-    print("[WGMT-ENV] DONE total=13")
+    print("[WGMT-ENV] DONE total=16")
 
 
 if __name__ == "__main__":

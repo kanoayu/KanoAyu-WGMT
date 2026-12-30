@@ -902,7 +902,7 @@ namespace KanoAyuWGMT.UI
             {
                 if (rd.TimeExtendToastTimer > 0f)
                 {
-                    _extendToastText.text = "CHECKPOINT!  TIME +25\"";
+                    _extendToastText.text = "CHECKPOINT!  TIME +45\"";
                 }
                 else if (_camToastTimer > 0f)
                 {

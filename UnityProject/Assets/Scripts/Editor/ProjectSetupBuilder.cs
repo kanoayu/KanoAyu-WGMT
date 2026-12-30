@@ -55,13 +55,13 @@ namespace KanoAyuWGMT.Editor
                 : 0;
 
             Debug.Log($"[WGMT-VERIFY] Cars={carCount} Env={envCount} Chars={charCount} Episodes={GameDataCatalog.Episodes.Count} Courses=3");
-            if (carCount < 33 || envCount < 13 || charCount < 13)
+            if (carCount < 33 || envCount < 16 || charCount < 13)
             {
-                Debug.LogWarning($"[WGMT-VERIFY] Asset count check warning! Cars={carCount}/33 Env={envCount}/13 Chars={charCount}/13");
+                Debug.LogWarning($"[WGMT-VERIFY] Asset count check warning! Cars={carCount}/33 Env={envCount}/16 Chars={charCount}/13");
             }
             else
             {
-                Debug.Log("[WGMT-VERIFY] All 33 cars, 13 env/traffic models, 13 anime girl portraits, 3 courses, 12 story episodes verified OK");
+                Debug.Log("[WGMT-VERIFY] All 33 cars, 16 env/traffic models, 13 anime girl portraits, 3 courses, 12 story episodes verified OK");
             }
 
             VerifyDrivingSimulation();
@@ -520,6 +520,62 @@ namespace KanoAyuWGMT.Editor
             signW.SetColor("_EmissionColor", Color.white * 1.15f);
             s_templates["SignWangan"] = signW;
 
+            Material signC1S = CreateOrReplaceMat(MatDir + "/Env_Sign_C1_Shiba.mat", lit);
+            AssignBaseMap(signC1S, "Textures/Sign_Shuto_C1_Shiba");
+            SetFloat(signC1S, "_Cull", 0f);
+            signC1S.EnableKeyword("_EMISSION");
+            signC1S.SetTexture("_EmissionMap", Resources.Load<Texture2D>("Textures/Sign_Shuto_C1_Shiba"));
+            signC1S.SetColor("_EmissionColor", Color.white * 1.15f);
+            s_templates["SignC1Shiba"] = signC1S;
+
+            Material signWH = CreateOrReplaceMat(MatDir + "/Env_Sign_Wangan_Haneda.mat", lit);
+            AssignBaseMap(signWH, "Textures/Sign_Shuto_Wangan_Haneda");
+            SetFloat(signWH, "_Cull", 0f);
+            signWH.EnableKeyword("_EMISSION");
+            signWH.SetTexture("_EmissionMap", Resources.Load<Texture2D>("Textures/Sign_Shuto_Wangan_Haneda"));
+            signWH.SetColor("_EmissionColor", Color.white * 1.15f);
+            s_templates["SignWanganHaneda"] = signWH;
+
+            Material tunTile = CreateOrReplaceMat(MatDir + "/Env_TunnelTile.mat", lit);
+            AssignBaseMap(tunTile, "Textures/Tunnel_Tile_Albedo");
+            SetFloat(tunTile, "_Smoothness", 0.42f);
+            SetFloat(tunTile, "_Metallic", 0.08f);
+            s_templates["TunnelTile"] = tunTile;
+
+            Material soundWall = CreateOrReplaceMat(MatDir + "/Env_SoundWall.mat", lit);
+            AssignBaseMap(soundWall, "Textures/SoundWall_Acoustic_Albedo");
+            SetFloat(soundWall, "_Smoothness", 0.34f);
+            SetFloat(soundWall, "_Metallic", 0.46f);
+            s_templates["SoundWall"] = soundWall;
+
+            Material tokyoBb = CreateOrReplaceMat(MatDir + "/Env_TokyoBillboard.mat", lit);
+            AssignBaseMap(tokyoBb, "Textures/Tokyo_Billboard_Atlas");
+            tokyoBb.EnableKeyword("_EMISSION");
+            tokyoBb.SetTexture("_EmissionMap", Resources.Load<Texture2D>("Textures/Tokyo_Billboard_Atlas"));
+            tokyoBb.SetColor("_EmissionColor", Color.white * 1.25f);
+            SetFloat(tokyoBb, "_Cull", 0f);
+            s_templates["TokyoBillboard"] = tokyoBb;
+
+            Material ferrisNeon = CreateOrReplaceMat(MatDir + "/Env_FerrisNeon.mat", lit);
+            SetColor(ferrisNeon, new Color(0.98f, 0.56f, 0.82f));
+            ferrisNeon.EnableKeyword("_EMISSION");
+            ferrisNeon.SetColor("_EmissionColor", new Color(1.0f, 0.50f, 0.86f) * 3.8f);
+            s_templates["FerrisNeon"] = ferrisNeon;
+
+            Material ferrisGold = CreateOrReplaceMat(MatDir + "/Env_FerrisGold.mat", lit);
+            SetColor(ferrisGold, new Color(1.0f, 0.84f, 0.36f));
+            ferrisGold.EnableKeyword("_EMISSION");
+            ferrisGold.SetColor("_EmissionColor", new Color(1.0f, 0.78f, 0.28f) * 4.2f);
+            s_templates["FerrisGold"] = ferrisGold;
+
+            Material sphereSilver = CreateOrReplaceMat(MatDir + "/Env_SphereSilver.mat", lit);
+            SetColor(sphereSilver, new Color(0.86f, 0.89f, 0.94f));
+            SetFloat(sphereSilver, "_Metallic", 0.92f);
+            SetFloat(sphereSilver, "_Smoothness", 0.88f);
+            sphereSilver.EnableKeyword("_EMISSION");
+            sphereSilver.SetColor("_EmissionColor", new Color(0.28f, 0.36f, 0.52f) * 0.45f);
+            s_templates["SphereSilver"] = sphereSilver;
+
             Material signEtc = CreateOrReplaceMat(MatDir + "/Env_Sign_ETC.mat", lit);
             AssignBaseMap(signEtc, "Textures/Sign_ETC_Toll");
             SetFloat(signEtc, "_Cull", 0f);
@@ -738,6 +794,14 @@ namespace KanoAyuWGMT.Editor
                 if (mn.Contains("Mat_TruckCargoBox")) return s_templates["TruckCargoBox"];
                 if (mn.Contains("Mat_Interior")) return s_templates["Interior"];
                 if (mn.Contains("Mat_EngineBay")) return s_templates["EngineBay"];
+                if (mn.Contains("Mat_EngineValveCover"))
+                {
+                    Material m = CreateOrReplaceCopy($"{PrefabMatDir}/Shared_ValveCover.mat", s_templates["Lit"]);
+                    SetColor(m, new Color(0.72f, 0.08f, 0.09f));
+                    SetFloat(m, "_Metallic", 0.35f);
+                    SetFloat(m, "_Smoothness", 0.42f);
+                    return m;
+                }
                 if (mn.Contains("Mat_BodySecondary"))
                 {
                     string path = $"{PrefabMatDir}/{assetName}_Secondary.mat";
@@ -800,10 +864,15 @@ namespace KanoAyuWGMT.Editor
             }
 
             // Environment / Traffic mappings
+            if (mn.Contains("Mat_SignC1ShibaKanji")) return s_templates["SignC1Shiba"];
+            if (mn.Contains("Mat_SignWanganHanedaKanji")) return s_templates["SignWanganHaneda"];
             if (mn.Contains("Mat_SignC1Kanji")) return s_templates["SignC1"];
             if (mn.Contains("Mat_SignWanganKanji")) return s_templates["SignWangan"];
             if (mn.Contains("Mat_SignETCKanji")) return s_templates["SignETC"];
             if (mn.Contains("Mat_SkyscraperCurtainWall")) return s_templates["SkyscraperWin"];
+            if (mn.Contains("Mat_FerrisNeon")) return s_templates["FerrisNeon"];
+            if (mn.Contains("Mat_FerrisGold")) return s_templates["FerrisGold"];
+            if (mn.Contains("Mat_SphereSilver")) return s_templates["SphereSilver"];
             return null;
         }
 
@@ -936,6 +1005,13 @@ namespace KanoAyuWGMT.Editor
             try
             {
                 HighwaySpline wangan = CourseLayouts.BuildSpline(CourseId.WanganBayshore);
+                HighwaySpline c1InnerCheck = CourseLayouts.BuildSpline(CourseId.C1Inner);
+                HighwaySpline c1OuterCheck = CourseLayouts.BuildSpline(CourseId.C1Outer);
+                Debug.Log($"[WGMT-COURSE-LEN] C1Inner={c1InnerCheck.TotalLength:0.0}m C1Outer={c1OuterCheck.TotalLength:0.0}m Wangan={wangan.TotalLength:0.0}m");
+                Require(c1InnerCheck.TotalLength >= 13200f && c1InnerCheck.TotalLength <= 16800f, $"C1Inner length out of range: {c1InnerCheck.TotalLength}");
+                Require(c1OuterCheck.TotalLength >= 13200f && c1OuterCheck.TotalLength <= 17000f, $"C1Outer length out of range: {c1OuterCheck.TotalLength}");
+                Require(wangan.TotalLength >= 16500f && wangan.TotalLength <= 21000f, $"Wangan length out of range: {wangan.TotalLength}");
+
                 ArcadeVehiclePhysics car = CreateTestCar(host.transform, "TestPlayer", spec, wangan, 0f, -2.5f);
                 float dt = 1f / 60f;
 

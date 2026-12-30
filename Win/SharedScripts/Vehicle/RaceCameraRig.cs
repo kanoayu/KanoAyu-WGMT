@@ -29,7 +29,7 @@ namespace KanoAyuWGMT.Vehicle
 
             TargetCamera.clearFlags = CameraClearFlags.Skybox;
             TargetCamera.backgroundColor = new Color(0.004f, 0.008f, 0.022f);
-            TargetCamera.farClipPlane = 1800f;
+            TargetCamera.farClipPlane = 3500f;
             TargetCamera.nearClipPlane = 0.2f;
             TargetCamera.fieldOfView = 62f;
         }

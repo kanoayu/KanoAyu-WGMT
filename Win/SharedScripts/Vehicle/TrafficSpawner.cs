@@ -39,7 +39,7 @@ namespace KanoAyuWGMT.Vehicle
                 return;
             }
 
-            int count = density == TrafficDensity.Heavy ? 22 : 12;
+            int count = density == TrafficDensity.Heavy ? 28 : 18;
             GameObject truckPrefab = Resources.Load<GameObject>("Prefabs/Environment/Traffic_DeliveryTruck");
             GameObject sedanPrefab = Resources.Load<GameObject>("Prefabs/Environment/Traffic_CommuterSedan");
 
@@ -51,13 +51,14 @@ namespace KanoAyuWGMT.Vehicle
             _root = new GameObject("ShutoTraffic");
             _root.transform.SetParent(transform, false);
 
+            // Distribute initial pack within realistic highway horizon ahead of start (-40m..+960m)
             for (int i = 0; i < count; i++)
             {
                 bool useTruck = (i % 3 == 0 && truckPrefab != null) || sedanPrefab == null;
                 GameObject prefab = useTruck ? truckPrefab : sedanPrefab;
                 GameObject go = Instantiate(prefab, _root.transform);
 
-                float dist = (i + 1) * (spline.TotalLength / count);
+                float dist = _spline.WrapDistance(65f + i * (900f / count));
                 SplineSample s = spline.SampleAtDistance(dist);
                 float laneSign = (i % 2 == 0) ? 1f : -1f;
                 float lat = laneSign * (s.RoadWidth * 0.28f);
@@ -129,6 +130,10 @@ namespace KanoAyuWGMT.Vehicle
                 return;
             }
 
+            var player = Race.RaceDirector.Instance?.PlayerVehicle;
+            float playerDist = player != null ? player.SplineDistance : -1f;
+            float totalLen = _spline.TotalLength;
+
             for (int i = 0; i < _cars.Count; i++)
             {
                 TrafficCarState c = _cars[i];
@@ -138,6 +143,24 @@ namespace KanoAyuWGMT.Vehicle
                 }
 
                 c.Distance = _spline.WrapDistance(c.Distance + c.SpeedMs * dt);
+
+                // Recycle traffic inside [-180m .. +950m] window so 14.8-18.4km courses stay realistically populated!
+                if (playerDist >= 0f && totalLen > 1200f)
+                {
+                    float rel = c.Distance - playerDist;
+                    if (rel > totalLen * 0.5f) rel -= totalLen;
+                    if (rel < -totalLen * 0.5f) rel += totalLen;
+
+                    if (rel < -180f)
+                    {
+                        c.Distance = _spline.WrapDistance(playerDist + 760f + (i % 7) * 28f);
+                    }
+                    else if (rel > 950f)
+                    {
+                        c.Distance = _spline.WrapDistance(playerDist + 140f + (i % 9) * 85f);
+                    }
+                }
+
                 SplineSample s = _spline.SampleAtDistance(c.Distance);
                 c.Transform.position = s.Position + s.Right * c.LateralOffset;
                 c.Transform.rotation = Quaternion.LookRotation(s.Forward, s.Up);

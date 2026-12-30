@@ -27,9 +27,9 @@ namespace KanoAyuWGMT.World
                     {
                         Id = CourseId.C1Inner,
                         DisplayName = "C1 都心環状線 内回り",
-                        Subtitle = "REAL 14.8KM INNER LOOP / 芝公園・谷町・霞が関トンネル・江戸橋・銀座S字",
+                        Subtitle = "REAL 14.5KM INNER LOOP / 芝公園・谷町・霞が関トンネル・江戸橋・銀座S字",
                         SignCode = "C1",
-                        RaceLengthMeters = 14800.0f,
+                        RaceLengthMeters = 14510.6f,
                         LaneCount = 2,
                         BgmTrack = "BGM_C1_MaximumPulse",
                         ThemeColor = new Color(0.16f, 0.78f, 1.0f)
@@ -39,9 +39,9 @@ namespace KanoAyuWGMT.World
                     {
                         Id = CourseId.C1Outer,
                         DisplayName = "C1 都心環状線 外回り",
-                        Subtitle = "REAL 14.8KM OUTER LOOP / 江戸橋JCT・竹橋・千代田トンネル・浜崎橋",
+                        Subtitle = "REAL 14.7KM OUTER LOOP / 江戸橋JCT・竹橋・千代田トンネル・浜崎橋",
                         SignCode = "C1",
-                        RaceLengthMeters = 14800.0f,
+                        RaceLengthMeters = 14658.4f,
                         LaneCount = 2,
                         BgmTrack = "BGM_C1_MaximumPulse",
                         ThemeColor = new Color(1.0f, 0.58f, 0.14f)
@@ -51,9 +51,9 @@ namespace KanoAyuWGMT.World
                     {
                         Id = CourseId.WanganBayshore,
                         DisplayName = "湾岸線 台場ベイショア",
-                        Subtitle = "REAL 18.4KM BAYSHORE / 辰巳PA・お台場・東京港トンネル・大井・羽田沖・虹橋",
+                        Subtitle = "REAL 17.6KM BAYSHORE / 辰巳PA・お台場・東京港トンネル・大井・羽田沖・虹橋",
                         SignCode = "B",
-                        RaceLengthMeters = 18400.0f,
+                        RaceLengthMeters = 17630.6f,
                         LaneCount = 3,
                         BgmTrack = "BGM_Wangan_320kmh",
                         ThemeColor = new Color(0.95f, 0.24f, 0.36f)

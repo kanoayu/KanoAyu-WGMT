@@ -549,7 +549,7 @@ namespace KanoAyuWGMT.World
                         railsBatch.AddBox(railPos, new Vector3(0.14f, 0.16f, 22.4f), rot);
                     }
 
-                    if (Mathf.Abs(s.SignedCurvature) > 0.16f)
+                    if (Mathf.Abs(s.SignedCurvature) > 0.105f)
                     {
                         float outSign = s.SignedCurvature > 0f ? -1f : 1f;
                         Vector3 chPos = s.Position + s.Right * (outSign * (s.RoadWidth * 0.5f + 0.18f)) + s.Up * 1.95f;
@@ -610,18 +610,43 @@ namespace KanoAyuWGMT.World
             tunExitBatch.Flush(propsParent, "TunnelExitSigns", _tunnelExitMat);
             jetFanBatch.Flush(propsParent, "TunnelJetFans", _jetFanMat);
 
-            // District-specific overhead green kanji sign gantries
+            // Geographically accurate district-specific overhead green kanji sign gantries
+            Material signC1 = Resources.Load<Material>("Materials/Env_Sign_C1");
+            Material signC1Shiba = Resources.Load<Material>("Materials/Env_Sign_C1_Shiba") ?? signC1;
+            Material signC1Kasumi = Resources.Load<Material>("Materials/Env_Sign_C1_Kasumi") ?? signC1;
+            Material signWangan = Resources.Load<Material>("Materials/Env_Sign_Wangan");
+            Material signWanganHaneda = Resources.Load<Material>("Materials/Env_Sign_Wangan_Haneda") ?? signWangan;
+            Material signWanganRainbow = Resources.Load<Material>("Materials/Env_Sign_Wangan_Rainbow") ?? signWangan;
+
             for (float d = 165f; d < len; d += 680f)
             {
                 SplineSample s = ActiveSpline.SampleAtDistance(d);
-                if (s.IsTunnel) continue;
+                if (s.IsTunnel || gantry1 == null) continue;
 
-                bool useSecond = (Mathf.RoundToInt(d / 680f) % 2) == 1;
-                GameObject pf = useSecond ? gantry2 : gantry1;
-                if (pf == null) continue;
+                float t = d / Mathf.Max(1f, len);
+                Material leftMat, rightMat;
+                if (courseId == CourseId.C1Inner)
+                {
+                    if (t < 0.34f) { leftMat = signC1Kasumi; rightMat = signC1Kasumi; }
+                    else if (t < 0.72f) { leftMat = signC1; rightMat = signC1; }
+                    else { leftMat = signC1Shiba; rightMat = signWangan; }
+                }
+                else if (courseId == CourseId.C1Outer)
+                {
+                    if (t < 0.36f) { leftMat = signC1Kasumi; rightMat = signC1Shiba; }
+                    else if (t < 0.68f) { leftMat = signC1Shiba; rightMat = signWanganHaneda; }
+                    else { leftMat = signC1; rightMat = signC1; }
+                }
+                else
+                {
+                    if (t < 0.36f) { leftMat = signWanganHaneda; rightMat = signWanganHaneda; }
+                    else if (t < 0.68f) { leftMat = signWanganHaneda; rightMat = signWanganRainbow; }
+                    else { leftMat = signWanganRainbow; rightMat = signWangan; }
+                }
 
-                GameObject g = Instantiate(pf, s.Position, Quaternion.LookRotation(-s.Forward, Vector3.up), propsParent);
+                GameObject g = Instantiate(gantry1, s.Position, Quaternion.LookRotation(-s.Forward, Vector3.up), propsParent);
                 g.transform.localScale = new Vector3(s.RoadWidth / 14.5f, 1f, 1f);
+                ApplyGantrySigns(g, leftMat, rightMat);
             }
 
             // Oi Mainline ETC Tollgate (authentic position near start straight on Wangan or Shiba on C1)
@@ -936,6 +961,31 @@ namespace KanoAyuWGMT.World
             uvs.Add(new Vector2(u1, 1f));
             uvs.Add(new Vector2(u1, 0f));
             AddQuad(tris, idx, idx + 1, idx + 2, idx + 3);
+        }
+
+        private static void ApplyGantrySigns(GameObject gantry, Material leftMat, Material rightMat)
+        {
+            foreach (Renderer r in gantry.GetComponentsInChildren<Renderer>(true))
+            {
+                Material[] mats = r.sharedMaterials;
+                bool changed = false;
+                for (int i = 0; i < mats.Length; i++)
+                {
+                    if (mats[i] == null) continue;
+                    string mn = mats[i].name;
+                    if (leftMat != null && (mn.Contains("Env_Sign_C1") || mn.Contains("Mat_SignC1")))
+                    {
+                        mats[i] = leftMat;
+                        changed = true;
+                    }
+                    else if (rightMat != null && (mn.Contains("Env_Sign_Wangan") || mn.Contains("Mat_SignWangan")))
+                    {
+                        mats[i] = rightMat;
+                        changed = true;
+                    }
+                }
+                if (changed) r.sharedMaterials = mats;
+            }
         }
 
         private static GameObject LoadEnv(string name)

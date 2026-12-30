@@ -536,6 +536,22 @@ namespace KanoAyuWGMT.Editor
             signWH.SetColor("_EmissionColor", Color.white * 1.15f);
             s_templates["SignWanganHaneda"] = signWH;
 
+            Material signC1K = CreateOrReplaceMat(MatDir + "/Env_Sign_C1_Kasumi.mat", lit);
+            AssignBaseMap(signC1K, "Textures/Sign_Shuto_C1_Kasumi");
+            SetFloat(signC1K, "_Cull", 0f);
+            signC1K.EnableKeyword("_EMISSION");
+            signC1K.SetTexture("_EmissionMap", Resources.Load<Texture2D>("Textures/Sign_Shuto_C1_Kasumi"));
+            signC1K.SetColor("_EmissionColor", Color.white * 1.15f);
+            s_templates["SignC1Kasumi"] = signC1K;
+
+            Material signWR = CreateOrReplaceMat(MatDir + "/Env_Sign_Wangan_Rainbow.mat", lit);
+            AssignBaseMap(signWR, "Textures/Sign_Shuto_Wangan_Rainbow");
+            SetFloat(signWR, "_Cull", 0f);
+            signWR.EnableKeyword("_EMISSION");
+            signWR.SetTexture("_EmissionMap", Resources.Load<Texture2D>("Textures/Sign_Shuto_Wangan_Rainbow"));
+            signWR.SetColor("_EmissionColor", Color.white * 1.15f);
+            s_templates["SignWanganRainbow"] = signWR;
+
             Material tunTile = CreateOrReplaceMat(MatDir + "/Env_TunnelTile.mat", lit);
             AssignBaseMap(tunTile, "Textures/Tunnel_Tile_Albedo");
             SetFloat(tunTile, "_Smoothness", 0.42f);
@@ -1109,7 +1125,22 @@ namespace KanoAyuWGMT.Editor
                 StepFrames(pDg, 720, dt);
                 Require(pDg.SpeedKmh > pHg.SpeedKmh + 8f, $"DG vs HG top speed diff too small dg={pDg.SpeedKmh} hg={pHg.SpeedKmh}");
 
-                Debug.Log($"[WGMT-DRIVE-TEST] PASSED ALL 6 SCENARIOS! Wangan={car.SpeedKmh:0.0}km/h(G{car.CurrentGear}) C1Peak={peakRivalKmh:0.0}km/h Dist={rC1.TotalProgressMeters:0.0}m Wall={wallRatio:P1} DG={pDg.SpeedKmh:0.0} vs HG={pHg.SpeedKmh:0.0}");
+                // 7. Navigation Accuracy Check (Turn sign straight suppression, direction sign & real corner peak)
+                float wOdaibaAng = NetTurnAngleDeg(wangan, 560f, 18f, 220f);
+                float wHanedaAng = NetTurnAngleDeg(wangan, 8500f, 18f, 220f);
+                float c1InSweeper = NetTurnAngleDeg(c1InnerCheck, 1800f, 18f, 220f);
+                float c1OutSweeper = NetTurnAngleDeg(c1OuterCheck, 1800f, 18f, 220f);
+                float c1InPeak = PeakTurnAngleDeg(c1InnerCheck, 18f, 260f, true);
+                float c1OutPeak = PeakTurnAngleDeg(c1OuterCheck, 18f, 260f, false);
+                Debug.Log($"[WGMT-NAV-TEST] WanganOdaiba={wOdaibaAng:0.0}deg WanganHaneda={wHanedaAng:0.0}deg C1In={c1InSweeper:0.0}deg C1Out={c1OutSweeper:0.0}deg PeakIn={c1InPeak:0.0}deg PeakOut={c1OutPeak:0.0}deg");
+                Require(Mathf.Abs(wOdaibaAng) < 5.0f, $"Wangan Odaiba straight false turn={wOdaibaAng}");
+                Require(Mathf.Abs(wHanedaAng) < 5.0f, $"Wangan Haneda straight false turn={wHanedaAng}");
+                Require(c1InSweeper > 2.0f, $"C1Inner expected RIGHT turn (>+2deg), got={c1InSweeper}");
+                Require(c1OutSweeper < -2.0f, $"C1Outer expected LEFT turn (<-2deg), got={c1OutSweeper}");
+                Require(c1InPeak > 12.0f, $"C1Inner peak corner too gentle={c1InPeak}");
+                Require(c1OutPeak < -12.0f, $"C1Outer peak corner too gentle={c1OutPeak}");
+
+                Debug.Log($"[WGMT-DRIVE-TEST] PASSED ALL 7 SCENARIOS! Wangan={car.SpeedKmh:0.0}km/h(G{car.CurrentGear}) C1Peak={peakRivalKmh:0.0}km/h Dist={rC1.TotalProgressMeters:0.0}m Wall={wallRatio:P1} DG={pDg.SpeedKmh:0.0} vs HG={pHg.SpeedKmh:0.0}");
             }
             finally
             {
@@ -1140,6 +1171,26 @@ namespace KanoAyuWGMT.Editor
             {
                 car.SimulateFrame(dt);
             }
+        }
+
+        private static float PeakTurnAngleDeg(HighwaySpline spline, float d0, float d1, bool wantMax)
+        {
+            float best = wantMax ? float.MinValue : float.MaxValue;
+            for (float d = 0f; d < spline.TotalLength; d += 120f)
+            {
+                float a = NetTurnAngleDeg(spline, d, d0, d1);
+                if (wantMax ? a > best : a < best) best = a;
+            }
+            return best;
+        }
+
+        private static float NetTurnAngleDeg(HighwaySpline spline, float dist, float d0, float d1)
+        {
+            Vector3 f0 = spline.SampleAtDistance(dist + d0).Forward;
+            Vector3 f1 = spline.SampleAtDistance(dist + d1).Forward;
+            f0.y = 0f;
+            f1.y = 0f;
+            return Vector3.SignedAngle(f0.normalized, f1.normalized, Vector3.up);
         }
 
         private static void Require(bool cond, string message)

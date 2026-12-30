@@ -44,6 +44,7 @@ namespace KanoAyuWGMT.UI
         private Text _extendToastText;
         private Text _camHudText;
         private float _camToastTimer;
+        private float _smoothedTurnDeg;
         private RawImage _hudPartnerFace;
         private RawImage _hudRivalFace;
         private GameObject _rivalBox;
@@ -774,7 +775,7 @@ namespace KanoAyuWGMT.UI
             _shiftGate.raycastTarget = false;
             _transModeText = AddOutline(MakeText(_hudPanel.transform, "6AT", 26, new Color(0.45f, 0.84f, 1.0f), TextAnchor.MiddleCenter, new Vector2(0.020f, 0.015f), new Vector2(0.128f, 0.078f), useNumFont: true));
 
-            _minimap = new GameObject("ShutoMinimap", typeof(RectTransform), typeof(MinimapGraphic)).GetComponent<MinimapGraphic>();
+            _minimap = new GameObject("ShutoMinimap", typeof(RectTransform), typeof(RectMask2D), typeof(MinimapGraphic)).GetComponent<MinimapGraphic>();
             _minimap.transform.SetParent(_hudPanel.transform, false);
             SetAnchors(_minimap.rectTransform, new Vector2(0.138f, 0.080f), new Vector2(0.258f, 0.278f));
             _minimap.raycastTarget = false;
@@ -874,7 +875,7 @@ namespace KanoAyuWGMT.UI
             _remainDistText.text = $"{(rd.RemainingMeters / 1000f):0.0}";
             _timeLeftText.text = Mathf.CeilToInt(rd.RemainingTimeSec).ToString();
 
-            UpdateTurnSignAhead(p.SplineDistance);
+            UpdateTurnSignAhead(p);
             UpdateRivalHudAndMarker(rd);
 
             if (_minimap != null)
@@ -882,9 +883,10 @@ namespace KanoAyuWGMT.UI
                 bool hasRival = rd.RivalVehicle != null;
                 _minimap.UpdateMarkers(
                     p.SplineDistance,
-                    p.transform.position,
-                    p.transform.forward,
-                    hasRival ? rd.RivalVehicle.transform.position : Vector3.zero,
+                    p.LateralOffset,
+                    p.YawOffsetDeg,
+                    hasRival ? rd.RivalVehicle.SplineDistance : 0f,
+                    hasRival ? rd.RivalVehicle.LateralOffset : 0f,
                     hasRival
                 );
             }
@@ -927,29 +929,70 @@ namespace KanoAyuWGMT.UI
             }
         }
 
-        private void UpdateTurnSignAhead(float playerDist)
+        private void UpdateTurnSignAhead(Vehicle.ArcadeVehiclePhysics player)
         {
             HighwaySpline sp = HighwayWorldBuilder.Instance?.ActiveSpline;
-            if (_turnSign == null || sp == null)
+            if (_turnSign == null || sp == null || player == null)
             {
                 return;
             }
 
-            float maxAbs = 0f;
-            float signed = 0f;
-
-            for (float d = 55f; d <= 165f; d += 22f)
+            if (player.IsReversing)
             {
-                float c = sp.SampleAtDistance(playerDist + d).SignedCurvature;
-                if (Mathf.Abs(c) > maxAbs)
-                {
-                    maxAbs = Mathf.Abs(c);
-                    signed = c;
-                }
+                _smoothedTurnDeg = 0f;
+                _turnSign.TurnAngleDeg = 0f;
+                _turnSign.SetVerticesDirty();
+                return;
             }
 
-            _turnSign.Curvature = signed;
+            float playerDist = player.SplineDistance;
+            float speedMs = Mathf.Max(0f, player.SpeedMs);
+            float d0 = 18f;
+            float dNear = Mathf.Clamp(45f + speedMs * 1.45f, 95f, 175f);
+            float dMid = dNear * 0.65f;
+            float dFar = Mathf.Clamp(90f + speedMs * 2.85f, 165f, 320f);
+
+            Vector3 f0 = FlattenXZ(sp.SampleAtDistance(playerDist + d0).Forward);
+            Vector3 fNear = FlattenXZ(sp.SampleAtDistance(playerDist + dNear).Forward);
+            Vector3 fMid = FlattenXZ(sp.SampleAtDistance(playerDist + dMid).Forward);
+            Vector3 fFar = FlattenXZ(sp.SampleAtDistance(playerDist + dFar).Forward);
+
+            float nearDeg = Vector3.SignedAngle(f0, fNear, Vector3.up);
+            float farDeg = Vector3.SignedAngle(fMid, fFar, Vector3.up);
+
+            float targetDeg;
+            if (Mathf.Abs(nearDeg) >= 7.5f)
+            {
+                bool sameSign = nearDeg * farDeg >= 0f;
+                targetDeg = (!sameSign || Mathf.Abs(nearDeg) >= Mathf.Abs(farDeg) * 0.55f) ? nearDeg : farDeg;
+            }
+            else if (Mathf.Abs(nearDeg) >= 6.0f && nearDeg * farDeg < 0f)
+            {
+                // S-curve priority: show the immediate bend first
+                targetDeg = nearDeg;
+            }
+            else
+            {
+                targetDeg = farDeg * 0.85f;
+            }
+
+            if (Time.deltaTime <= 0.0001f)
+            {
+                _smoothedTurnDeg = targetDeg;
+            }
+            else
+            {
+                _smoothedTurnDeg = Mathf.Lerp(_smoothedTurnDeg, targetDeg, 1f - Mathf.Exp(-10f * Time.deltaTime));
+            }
+
+            _turnSign.TurnAngleDeg = _smoothedTurnDeg;
             _turnSign.SetVerticesDirty();
+        }
+
+        private static Vector3 FlattenXZ(Vector3 v)
+        {
+            v.y = 0f;
+            return v.sqrMagnitude > 0.0001f ? v.normalized : Vector3.forward;
         }
 
         private void UpdateRivalHudAndMarker(RaceDirector rd)

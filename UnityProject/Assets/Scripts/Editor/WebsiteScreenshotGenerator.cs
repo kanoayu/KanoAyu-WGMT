@@ -183,7 +183,7 @@ namespace KanoAyuWGMT.Editor
             StageRacePose(race, world.ActiveSpline, 560f, 0.2f, 598f, -2.2f, 324f, 6, 7850f, 1.92f, 24.116f);
             SetProp(race, "Phase", RacePhase.Active);
             SetProp(race, "GapMeters", -38.0f);
-            SetProp(race, "RemainingMeters", 17840f);
+            SetProp(race, "RemainingMeters", 17070f);
             SetProp(race, "RemainingTimeSec", 286f);
             SetProp(race, "ElapsedTime", 24.116f);
             StageYellowTruckAhead(world.ActiveSpline, 625f, 3.1f);
@@ -223,7 +223,7 @@ namespace KanoAyuWGMT.Editor
             StageRacePose(race, world.ActiveSpline, 6132f, -1.2f, 6162f, 2.8f, 296f, 6, 7650f, 1.48f, 82.842f);
             SetProp(race, "Phase", RacePhase.Active);
             SetProp(race, "GapMeters", -30.0f);
-            SetProp(race, "RemainingMeters", 12268f);
+            SetProp(race, "RemainingMeters", 11498f);
             SetProp(race, "RemainingTimeSec", 262f);
             SetProp(race, "ElapsedTime", 82.842f);
             SetProp(race, "ActiveCutInTimer", 0f);

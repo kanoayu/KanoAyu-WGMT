@@ -189,10 +189,9 @@ namespace KanoAyuWGMT.Race
             }
 
             CourseDescriptor info = CourseLayouts.GetInfo(ActiveCourse);
-            _courseRaceLen = info.RaceLengthMeters;
-
             HighwayWorldBuilder.Instance?.BuildCourse(ActiveCourse);
             HighwaySpline spline = HighwayWorldBuilder.Instance?.ActiveSpline;
+            _courseRaceLen = spline != null ? spline.TotalLength : info.RaceLengthMeters;
 
             _vehiclesRoot = new GameObject("RaceVehicles");
             _vehiclesRoot.transform.SetParent(transform, false);

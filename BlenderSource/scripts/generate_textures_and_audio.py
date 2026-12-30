@@ -259,8 +259,10 @@ def _generate_skyline_and_signs(rng: np.random.Generator) -> None:
 
     make_shuto_sign("Sign_Shuto_C1.png", "C1", "都心環状線", "銀座・江戸橋", "GINZA / EDOBASHI / KANDABASHI", "↓　　↓")
     make_shuto_sign("Sign_Shuto_C1_Shiba.png", "C1", "都心環状線", "芝公園・浜崎橋", "SHIBA PARK / HAMAZAKIBASHI", "↓　　↓")
+    make_shuto_sign("Sign_Shuto_C1_Kasumi.png", "C1", "都心環状線", "霞が関・代官町", "KASUMIGASEKI / DAIKANCHO", "↓　　↓")
     make_shuto_sign("Sign_Shuto_Wangan.png", "B", "湾岸線", "お台場・辰巳", "ODAIBA / TATSUMI / ARIAKE", "↓　↓　↓")
     make_shuto_sign("Sign_Shuto_Wangan_Haneda.png", "B", "湾岸線", "大井・羽田空港", "OI / HANEDA / KAWASAKI", "↓　↓　↓")
+    make_shuto_sign("Sign_Shuto_Wangan_Rainbow.png", "B11", "台場線・湾岸", "芝浦・レインボー橋", "RAINBOW BRIDGE / SHIBAURA", "↓　↓　↓")
 
     # 9b. Authentic Shuto Expressway Ceramic Tiled Tunnel Wall (with safety orange waist stripe!)
     tt_w, tt_h = 512, 512

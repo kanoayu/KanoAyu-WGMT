@@ -86,6 +86,7 @@ namespace KanoAyuWGMT.Core
     {
         public string id;
         public string name;
+        public string shortName;
         public string title;
         public string carId;
         public string themeColor;
@@ -109,6 +110,20 @@ namespace KanoAyuWGMT.Core
     }
 
     [Serializable]
+    public class PartnerEpisodeScript
+    {
+        public string partnerCharId;
+        public bool isMirror;
+        public string mirrorRivalName;
+        public string mirrorRivalTitle;
+        public string mirrorRivalColor;
+        public string[] introLines;
+        public string[] winLines;
+        public string[] loseLines;
+        public string rivalMidCutIn;
+    }
+
+    [Serializable]
     public class StoryEpisodeEntry
     {
         public int episode;
@@ -125,6 +140,34 @@ namespace KanoAyuWGMT.Core
         public string[] introLines;
         public string[] winLines;
         public string[] loseLines;
+        public PartnerEpisodeScript[] partnerScripts;
+
+        public PartnerEpisodeScript GetScriptForPartner(string partnerId)
+        {
+            if (partnerScripts != null && !string.IsNullOrEmpty(partnerId))
+            {
+                for (int i = 0; i < partnerScripts.Length; i++)
+                {
+                    if (partnerScripts[i] != null && partnerScripts[i].partnerCharId == partnerId)
+                    {
+                        return partnerScripts[i];
+                    }
+                }
+            }
+
+            return new PartnerEpisodeScript
+            {
+                partnerCharId = partnerId ?? "char_protagonist",
+                isMirror = !string.IsNullOrEmpty(partnerId) && partnerId == rivalCharId,
+                mirrorRivalName = rivalName + " (影)",
+                mirrorRivalTitle = "鏡夜のドッペルゲンガー",
+                mirrorRivalColor = "#1C2234",
+                introLines = introLines ?? Array.Empty<string>(),
+                winLines = winLines ?? Array.Empty<string>(),
+                loseLines = loseLines ?? Array.Empty<string>(),
+                rivalMidCutIn = ""
+            };
+        }
 
         public CourseId GetCourseId()
         {

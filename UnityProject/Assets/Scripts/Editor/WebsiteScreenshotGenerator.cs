@@ -139,9 +139,26 @@ namespace KanoAyuWGMT.Editor
             // 3. Story VS Cut-In (天宮 凛 vs 朝倉 魅音 SF-80)
             StoryEpisodeEntry ep12 = GameDataCatalog.GetEpisode(12);
             SetField(ui, "_pendingEpisode", ep12);
+            SetField(ui, "_storyIntroOutcome", ResultOutcome.None);
             SetField(ui, "_dialogueLineIdx", 0);
             ui.NavigateTo(ScreenState.StoryIntro);
             SaveComposited(mainCam, uiCam, ui, rt3d, rtBlack, rtWhite, "03_Story_VS_CutIn.png");
+
+            // Bonus verification capture: Same-Character Mirror Match (高嶺 啓奈 vs Ep.03 高嶺 啓奈(影))
+            string scratchDir = "/Users/kanoayu/.gemini/antigravity/brain/be19a3a3-d91c-48a9-907f-c9a69e7d8ddd/scratch";
+            Directory.CreateDirectory(scratchDir);
+            save.partnerCharId = "char_ep03";
+            save.driverName = "高嶺 啓奈";
+            SetField(ui, "_storyIndex", 2);
+            ui.NavigateTo(ScreenState.StorySelect);
+            SaveCompositedToPath(mainCam, uiCam, ui, rt3d, rtBlack, rtWhite, Path.Combine(scratchDir, "verify_mirror_select.png"));
+            SetField(ui, "_pendingEpisode", GameDataCatalog.GetEpisode(3));
+            SetField(ui, "_storyIntroOutcome", ResultOutcome.None);
+            SetField(ui, "_dialogueLineIdx", 0);
+            ui.NavigateTo(ScreenState.StoryIntro);
+            SaveCompositedToPath(mainCam, uiCam, ui, rt3d, rtBlack, rtWhite, Path.Combine(scratchDir, "verify_mirror_vs.png"));
+            save.partnerCharId = "char_protagonist";
+            save.driverName = "天宮 凛";
 
             // 4. Machine & Course Select (SF-80 Hyper-V6)
             save.selectedCarId = "ferrari_f80";
@@ -415,6 +432,25 @@ namespace KanoAyuWGMT.Editor
             UnityEngine.Object.DestroyImmediate(finalTex);
 
             Debug.Log($"[WGMT-SHOTS] Saved {fileName}");
+        }
+
+        private static void SaveCompositedToPath(
+            Camera mainCam,
+            Camera uiCam,
+            ArcadeUIRoot ui,
+            RenderTexture rt3d,
+            RenderTexture rtBlack,
+            RenderTexture rtWhite,
+            string fullPath)
+        {
+            string tempName = Path.GetFileName(fullPath);
+            SaveComposited(mainCam, uiCam, ui, rt3d, rtBlack, rtWhite, tempName);
+            string genPath = Path.Combine(OutputDir, tempName);
+            if (File.Exists(genPath))
+            {
+                if (File.Exists(fullPath)) File.Delete(fullPath);
+                File.Move(genPath, fullPath);
+            }
         }
 
         private static void ForceFitImages(Canvas canvas)

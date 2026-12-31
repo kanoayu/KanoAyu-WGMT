@@ -59,6 +59,7 @@ namespace KanoAyuWGMT.UI
         private int _carIndex;
         private int _dialogueLineIdx;
         private StoryEpisodeEntry _pendingEpisode;
+        private ResultOutcome _storyIntroOutcome = ResultOutcome.None;
         private GameModeType _pendingMode = GameModeType.Arcade;
         private int _optionsTab; // 0 = Character/Profile, 1 = Graphics, 2 = KeyConfig
 
@@ -69,6 +70,7 @@ namespace KanoAyuWGMT.UI
         private static readonly Color AmberAccent = new Color(1.0f, 0.66f, 0.16f, 1.0f);
         private static readonly Color RedAccent = new Color(1.0f, 0.25f, 0.34f, 1.0f);
         private static readonly Color CardDark = new Color(0.045f, 0.065f, 0.125f, 0.90f);
+        private static readonly Color MirrorTint = new Color(0.82f, 0.76f, 1.0f, 1.0f);
 
         private void Awake()
         {
@@ -118,7 +120,7 @@ namespace KanoAyuWGMT.UI
                     BuildStorySelectView();
                     break;
                 case ScreenState.StoryIntro:
-                    BuildStoryIntroView(_pendingEpisode, ResultOutcome.None);
+                    BuildStoryIntroView(_pendingEpisode, _storyIntroOutcome);
                     break;
                 case ScreenState.CarCourseSelect:
                     try { RaceDirector.Instance?.ReturnToGarage(); } catch (Exception ex) { Debug.LogWarning($"[WGMT] Garage preview fallback: {ex.Message}"); }
@@ -203,6 +205,16 @@ namespace KanoAyuWGMT.UI
 
         private void HandleRaceFinished(ResultOutcome outcome)
         {
+            RaceDirector rd = RaceDirector.Instance;
+            if (rd != null && rd.ActiveMode == GameModeType.Story && rd.ActiveEpisode != null)
+            {
+                _pendingEpisode = rd.ActiveEpisode;
+                _storyIntroOutcome = outcome;
+                _dialogueLineIdx = 0;
+                NavigateTo(ScreenState.StoryIntro);
+                return;
+            }
+
             NavigateTo(ScreenState.Result);
         }
 
@@ -272,43 +284,64 @@ namespace KanoAyuWGMT.UI
         {
             GameObject root = MakePanel("StorySelectView");
             MakeBackdropTint(root.transform, new Color(0.02f, 0.03f, 0.08f, 0.86f));
-            MakeText(root.transform, "STORY MODE  —  美少女ライバル選択 (全12話)", 32, CyanAccent, TextAnchor.MiddleLeft, new Vector2(0.04f, 0.88f), new Vector2(0.75f, 0.96f));
+            MakeText(root.transform, "STORY MODE — 美少女ライバル選択 (全13話)", 28, CyanAccent, TextAnchor.MiddleLeft, new Vector2(0.04f, 0.885f), new Vector2(0.55f, 0.96f));
 
-            StoryEpisodeEntry ep = GameDataCatalog.Episodes[_storyIndex];
+            SavePayload save = SaveDataManager.Data;
+            CharacterProfileEntry partner = GameDataCatalog.GetCharacter(save.partnerCharId);
+
+            // Direct Partner Switcher right on Story Select header!
+            MakeArcadeButton(root.transform, "◀", new Vector2(0.57f, 0.885f), new Vector2(0.62f, 0.96f), partner.GetThemeColor(), () => CyclePartner(-1, ScreenState.StorySelect), fontSize: 18);
+            MakeArcadeButton(root.transform, $"PARTNER: {partner.name}", new Vector2(0.625f, 0.885f), new Vector2(0.905f, 0.96f), partner.GetThemeColor(), () => CyclePartner(1, ScreenState.StorySelect), fontSize: 16);
+            MakeArcadeButton(root.transform, "▶", new Vector2(0.91f, 0.885f), new Vector2(0.96f, 0.96f), partner.GetThemeColor(), () => CyclePartner(1, ScreenState.StorySelect), fontSize: 18);
+
+            StoryEpisodeEntry ep = GameDataCatalog.Episodes[Mathf.Clamp(_storyIndex, 0, GameDataCatalog.Episodes.Count - 1)];
             CharacterProfileEntry rival = GameDataCatalog.GetCharacter(ep.rivalCharId);
+            PartnerEpisodeScript pScript = ep.GetScriptForPartner(partner.id);
             CarSpecEntry rivalCar = GameDataCatalog.GetCar(ep.rivalCarId);
-            bool cleared = SaveDataManager.Data.clearedEpisodes >= ep.episode;
+            bool cleared = save.clearedEpisodes >= ep.episode;
+            bool isMirror = pScript != null && pScript.isMirror;
 
-            // Episode list strip (left)
+            // Episode list strip (left — compact spacing for all 13 episodes!)
+            float step = 0.0565f;
             for (int i = 0; i < GameDataCatalog.Episodes.Count; i++)
             {
                 int idx = i;
                 StoryEpisodeEntry item = GameDataCatalog.Episodes[i];
                 bool isSel = i == _storyIndex;
-                bool isDone = SaveDataManager.Data.clearedEpisodes >= item.episode;
-                float yTop = 0.85f - i * 0.064f;
-                Color border = isSel ? AmberAccent : (isDone ? new Color(0.32f, 0.95f, 0.62f) : new Color(0.28f, 0.42f, 0.62f));
-                string tag = isDone ? "★ " : "";
-                MakeArcadeButton(root.transform, $"{tag}EP.{item.episode:00}  {item.rivalName}  —  {item.title}", new Vector2(0.04f, yTop - 0.056f), new Vector2(0.42f, yTop), border, () =>
+                bool isDone = save.clearedEpisodes >= item.episode;
+                bool rowMirror = item.rivalCharId == partner.id;
+                float yTop = 0.858f - i * step;
+                Color border = isSel ? AmberAccent : (rowMirror ? new Color(0.86f, 0.44f, 1.0f) : (isDone ? new Color(0.32f, 0.95f, 0.62f) : new Color(0.28f, 0.42f, 0.62f)));
+                string tag = rowMirror ? "◆ " : (isDone ? "★ " : "");
+                string epLabel = item.episode == 13 ? "EX" : $"EP.{item.episode:00}";
+                MakeArcadeButton(root.transform, $"{tag}{epLabel}  {item.rivalName} — {item.title}", new Vector2(0.04f, yTop - 0.0495f), new Vector2(0.42f, yTop), border, () =>
                 {
                     PlayClick();
                     _storyIndex = idx;
                     NavigateTo(ScreenState.StorySelect);
-                }, fontSize: 15);
+                }, fontSize: 13);
             }
 
             // Right Rival Girl Card
-            SlantedCardGraphic card = MakeCard(root.transform, new Vector2(0.45f, 0.14f), new Vector2(0.96f, 0.86f), CardDark, rival.GetThemeColor());
-            MakeRawImage(card.transform, LoadCharTex(rival.id), new Vector2(0.03f, 0.06f), new Vector2(0.46f, 0.94f), true);
+            Color cardBorder = isMirror ? new Color(0.86f, 0.44f, 1.0f) : rival.GetThemeColor();
+            SlantedCardGraphic card = MakeCard(root.transform, new Vector2(0.45f, 0.14f), new Vector2(0.96f, 0.86f), CardDark, cardBorder);
+            RawImage rImg = MakeRawImage(card.transform, LoadCharTex(rival.id), new Vector2(0.03f, 0.06f), new Vector2(0.45f, 0.94f), true);
+            if (isMirror) rImg.color = MirrorTint;
 
-            string statusTxt = cleared ? "CLEARED ★ パートナー解放済み" : "CHALLENGE";
-            MakeText(card.transform, $"EP.{ep.episode:00}  {ep.subtitle}   [{statusTxt}]", 16, AmberAccent, TextAnchor.MiddleLeft, new Vector2(0.49f, 0.84f), new Vector2(0.96f, 0.94f));
-            MakeText(card.transform, rival.name, 38, Color.white, TextAnchor.MiddleLeft, new Vector2(0.49f, 0.72f), new Vector2(0.96f, 0.84f));
-            MakeText(card.transform, $"{rival.title}  |  {rival.personality}", 17, CyanAccent, TextAnchor.MiddleLeft, new Vector2(0.49f, 0.64f), new Vector2(0.96f, 0.72f));
-            MakeText(card.transform, rival.bio, 16, new Color(0.88f, 0.92f, 0.98f), TextAnchor.UpperLeft, new Vector2(0.49f, 0.44f), new Vector2(0.95f, 0.63f));
+            string statusTxt = isMirror ? "MIRROR MATCH ★ 同キャラ対決！" : (cleared ? "CLEARED ★" : "CHALLENGE");
+            string headTag = ep.episode == 13 ? "EX.13" : $"EP.{ep.episode:00}";
+            string displayName = isMirror && !string.IsNullOrEmpty(pScript.mirrorRivalName) ? pScript.mirrorRivalName : rival.name;
+            string displayTitle = isMirror && !string.IsNullOrEmpty(pScript.mirrorRivalTitle) ? pScript.mirrorRivalTitle : rival.title;
 
-            MakeRawImage(card.transform, LoadCarTex(rivalCar.id), new Vector2(0.49f, 0.20f), new Vector2(0.93f, 0.44f), true);
-            MakeText(card.transform, $"愛車: {rivalCar.DisplayTitle} [{rivalCar.code}]   目標: {ep.targetPs} PS  |  {CourseLayouts.GetInfo(ep.GetCourseId()).DisplayName}", 15, AmberAccent, TextAnchor.MiddleLeft, new Vector2(0.49f, 0.10f), new Vector2(0.96f, 0.19f));
+            MakeText(card.transform, $"{headTag}  {ep.subtitle}   [{statusTxt}]", 15, isMirror ? new Color(0.94f, 0.56f, 1.0f) : AmberAccent, TextAnchor.MiddleLeft, new Vector2(0.48f, 0.84f), new Vector2(0.96f, 0.94f));
+            MakeText(card.transform, displayName, 36, Color.white, TextAnchor.MiddleLeft, new Vector2(0.48f, 0.72f), new Vector2(0.96f, 0.84f));
+            MakeText(card.transform, $"{displayTitle}  |  {rival.personality}", 16, CyanAccent, TextAnchor.MiddleLeft, new Vector2(0.48f, 0.64f), new Vector2(0.96f, 0.72f));
+
+            string previewLine = (pScript != null && pScript.introLines != null && pScript.introLines.Length > 0) ? pScript.introLines[0] : rival.bio;
+            MakeText(card.transform, $"シナリオ予告:\n{previewLine}", 16, new Color(0.92f, 0.95f, 1.0f), TextAnchor.UpperLeft, new Vector2(0.48f, 0.45f), new Vector2(0.95f, 0.63f));
+
+            MakeRawImage(card.transform, LoadCarTex(rivalCar.id), new Vector2(0.48f, 0.20f), new Vector2(0.93f, 0.44f), true);
+            MakeText(card.transform, $"愛車: {rivalCar.DisplayTitle} [{rivalCar.code}]   目標: {ep.targetPs} PS  |  {CourseLayouts.GetInfo(ep.GetCourseId()).DisplayName}", 15, AmberAccent, TextAnchor.MiddleLeft, new Vector2(0.48f, 0.10f), new Vector2(0.96f, 0.19f));
 
             MakeArcadeButton(root.transform, "BACK  |  戻る", new Vector2(0.04f, 0.03f), new Vector2(0.24f, 0.10f), new Color(0.55f, 0.65f, 0.8f), () =>
             {
@@ -328,6 +361,7 @@ namespace KanoAyuWGMT.UI
             {
                 PlayClick();
                 _pendingEpisode = ep;
+                _storyIntroOutcome = ResultOutcome.None;
                 _dialogueLineIdx = 0;
                 NavigateTo(ScreenState.StoryIntro);
             });
@@ -349,33 +383,63 @@ namespace KanoAyuWGMT.UI
 
             CharacterProfileEntry partner = GameDataCatalog.GetCharacter(SaveDataManager.Data.partnerCharId);
             CharacterProfileEntry rival = GameDataCatalog.GetCharacter(ep.rivalCharId);
-
-            // Dual anime heroine stage (Left: Player Partner, Right: Rival)
-            MakeRawImage(root.transform, LoadCharTex(partner.id), new Vector2(0.04f, 0.22f), new Vector2(0.40f, 0.94f), true);
-            MakeRawImage(root.transform, LoadCharTex(rival.id), new Vector2(0.60f, 0.22f), new Vector2(0.96f, 0.94f), true);
-
-            // Center WMMT / Initial D Episode Title Card
-            MakeText(root.transform, $"EPISODE {ep.episode:00}", 26, AmberAccent, TextAnchor.MiddleCenter, new Vector2(0.36f, 0.78f), new Vector2(0.64f, 0.86f), useNumFont: true);
-            MakeText(root.transform, ep.title, 34, Color.white, TextAnchor.MiddleCenter, new Vector2(0.34f, 0.68f), new Vector2(0.66f, 0.79f));
-            MakeText(root.transform, "VS", 56, RedAccent, TextAnchor.MiddleCenter, new Vector2(0.42f, 0.48f), new Vector2(0.58f, 0.64f), useNumFont: true);
+            PartnerEpisodeScript pScript = ep.GetScriptForPartner(partner.id);
+            bool isMirror = pScript != null && pScript.isMirror;
 
             string[] lines = outcome == ResultOutcome.None
-                ? ep.introLines
-                : (outcome == ResultOutcome.Victory ? ep.winLines : ep.loseLines);
+                ? (pScript != null ? pScript.introLines : ep.introLines)
+                : (outcome == ResultOutcome.Victory
+                    ? (pScript != null ? pScript.winLines : ep.winLines)
+                    : (pScript != null ? pScript.loseLines : ep.loseLines));
             int idx = Mathf.Clamp(_dialogueLineIdx, 0, Mathf.Max(0, lines.Length - 1));
             string line = (lines != null && lines.Length > 0) ? lines[idx] : "……さあ、行こう！";
 
-            SlantedCardGraphic dlg = MakeCard(root.transform, new Vector2(0.06f, 0.05f), new Vector2(0.94f, 0.25f), CardDark, rival.GetThemeColor());
-            MakeText(dlg.transform, line, 24, Color.white, TextAnchor.MiddleLeft, new Vector2(0.05f, 0.22f), new Vector2(0.76f, 0.86f));
+            bool partnerSpeaking = !string.IsNullOrEmpty(partner.shortName)
+                && line.StartsWith(partner.shortName + "「", StringComparison.Ordinal);
 
-            string btnLabel = (lines != null && _dialogueLineIdx < lines.Length - 1) ? "NEXT  ▸" : (outcome == ResultOutcome.None ? "GO TO HIGHWAY!  ▸" : "DONE  ▸");
+            // Dual anime heroine stage (Left: Player Partner, Right: Rival / Mirror Rival)
+            RawImage leftImg = MakeRawImage(root.transform, LoadCharTex(partner.id), new Vector2(0.04f, 0.22f), new Vector2(0.40f, 0.94f), true);
+            RawImage rightImg = MakeRawImage(root.transform, LoadCharTex(rival.id), new Vector2(0.60f, 0.22f), new Vector2(0.96f, 0.94f), true);
+
+            leftImg.color = partnerSpeaking ? Color.white : new Color(0.58f, 0.58f, 0.64f, 1f);
+            Color rBase = isMirror ? MirrorTint : Color.white;
+            rightImg.color = partnerSpeaking ? new Color(rBase.r * 0.58f, rBase.g * 0.58f, rBase.b * 0.62f, 1f) : rBase;
+
+            // Nameplates under each portrait
+            string rightName = isMirror && !string.IsNullOrEmpty(pScript.mirrorRivalName) ? pScript.mirrorRivalName : rival.name;
+            AddOutline(MakeText(root.transform, partner.name, 19, partner.GetThemeColor(), TextAnchor.MiddleCenter, new Vector2(0.05f, 0.24f), new Vector2(0.39f, 0.29f)));
+            AddOutline(MakeText(root.transform, rightName, 19, isMirror ? new Color(0.90f, 0.58f, 1.0f) : rival.GetThemeColor(), TextAnchor.MiddleCenter, new Vector2(0.61f, 0.24f), new Vector2(0.95f, 0.29f)));
+
+            // Center Episode Title Card
+            string epHead = outcome == ResultOutcome.None
+                ? (ep.episode == 13 ? "EX EPISODE 13" : $"EPISODE {ep.episode:00}")
+                : (outcome == ResultOutcome.Victory ? "EPILOGUE  —  WIN!" : "EPILOGUE  —  RETRY");
+            MakeText(root.transform, epHead, 24, AmberAccent, TextAnchor.MiddleCenter, new Vector2(0.34f, 0.78f), new Vector2(0.66f, 0.86f), useNumFont: true);
+            MakeText(root.transform, ep.title, 32, Color.white, TextAnchor.MiddleCenter, new Vector2(0.33f, 0.68f), new Vector2(0.67f, 0.79f));
+            MakeText(root.transform, isMirror ? "MIRROR VS" : "VS", isMirror ? 40 : 56, isMirror ? new Color(0.90f, 0.52f, 1.0f) : RedAccent, TextAnchor.MiddleCenter, new Vector2(0.36f, 0.48f), new Vector2(0.64f, 0.64f), useNumFont: true);
+
+            Color dlgBorder = partnerSpeaking ? partner.GetThemeColor() : (isMirror ? new Color(0.86f, 0.44f, 1.0f) : rival.GetThemeColor());
+            SlantedCardGraphic dlg = MakeCard(root.transform, new Vector2(0.06f, 0.05f), new Vector2(0.94f, 0.24f), CardDark, dlgBorder);
+            MakeText(dlg.transform, line, 23, Color.white, TextAnchor.MiddleLeft, new Vector2(0.05f, 0.20f), new Vector2(0.76f, 0.88f));
+
+            bool hasMore = lines != null && _dialogueLineIdx < lines.Length - 1;
+            string btnLabel = hasMore
+                ? "NEXT  ▸"
+                : (outcome == ResultOutcome.None ? "GO TO HIGHWAY!  ▸" : "RESULT  ▸");
             MakeArcadeButton(dlg.transform, btnLabel, new Vector2(0.77f, 0.22f), new Vector2(0.95f, 0.78f), AmberAccent, () =>
             {
                 PlayClick();
-                if (lines != null && _dialogueLineIdx < lines.Length - 1)
+                if (hasMore)
                 {
                     _dialogueLineIdx++;
                     NavigateTo(ScreenState.StoryIntro);
+                    return;
+                }
+
+                if (outcome != ResultOutcome.None)
+                {
+                    _storyIntroOutcome = ResultOutcome.None;
+                    NavigateTo(ScreenState.Result);
                     return;
                 }
 
@@ -493,6 +557,7 @@ namespace KanoAyuWGMT.UI
                 PlayClick();
                 if (_pendingMode == GameModeType.Story && _pendingEpisode != null)
                 {
+                    _storyIntroOutcome = ResultOutcome.None;
                     _dialogueLineIdx = 0;
                     NavigateTo(ScreenState.StoryIntro);
                 }
@@ -925,6 +990,7 @@ namespace KanoAyuWGMT.UI
             {
                 CharacterProfileEntry ch = GameDataCatalog.GetCharacter(rd.ActiveCutInCharId);
                 _cutInFace.texture = LoadCharTex(ch.id);
+                _cutInFace.color = rd.ActiveCutInIsMirrorRival ? MirrorTint : Color.white;
                 _cutInQuote.text = rd.ActiveCutInText;
             }
         }
@@ -1011,7 +1077,9 @@ namespace KanoAyuWGMT.UI
             if (rd.ActiveRivalChar != null)
             {
                 _hudRivalFace.texture = LoadCharTex(rd.ActiveRivalChar.id);
-                _rivalNameHudText.text = rd.ActiveRivalChar.name;
+                bool mirrorLook = rd.IsMirrorMatch || (partner != null && rd.ActiveRivalChar.id == partner.id);
+                _hudRivalFace.color = mirrorLook ? MirrorTint : Color.white;
+                _rivalNameHudText.text = rd.ActiveRivalDisplayName;
             }
 
             if (rd.ActiveRivalCarSpec != null)
@@ -1079,11 +1147,13 @@ namespace KanoAyuWGMT.UI
             string head = outc == ResultOutcome.Victory ? "WIN!!" : (outc == ResultOutcome.Defeat ? "LOSE..." : (outc == ResultOutcome.NewRecord ? "NEW RECORD!" : "FINISH!"));
             Color col = outc == ResultOutcome.Defeat ? RedAccent : AmberAccent;
 
-            CharacterProfileEntry showChar = rd != null && rd.ActiveRivalChar != null
-                ? rd.ActiveRivalChar
-                : GameDataCatalog.GetCharacter(SaveDataManager.Data.partnerCharId);
+            bool showPartner = outc == ResultOutcome.Victory || rd == null || rd.ActiveRivalChar == null;
+            CharacterProfileEntry showChar = showPartner
+                ? GameDataCatalog.GetCharacter(SaveDataManager.Data.partnerCharId)
+                : rd.ActiveRivalChar;
 
-            MakeRawImage(root.transform, LoadCharTex(showChar.id), new Vector2(0.58f, 0.06f), new Vector2(0.95f, 0.92f), true);
+            RawImage resImg = MakeRawImage(root.transform, LoadCharTex(showChar.id), new Vector2(0.58f, 0.06f), new Vector2(0.95f, 0.92f), true);
+            if (!showPartner && rd != null && rd.IsMirrorMatch) resImg.color = MirrorTint;
             MakeText(root.transform, head, 72, col, TextAnchor.MiddleLeft, new Vector2(0.06f, 0.72f), new Vector2(0.58f, 0.90f), useNumFont: true);
 
             string summary = rd != null
@@ -1092,7 +1162,12 @@ namespace KanoAyuWGMT.UI
             MakeText(root.transform, summary, 24, Color.white, TextAnchor.UpperLeft, new Vector2(0.06f, 0.44f), new Vector2(0.56f, 0.70f));
 
             string epText = "";
-            if (rd != null && rd.ActiveEpisode != null)
+            if (rd != null && rd.ActiveStoryScript != null)
+            {
+                string[] lines = outc == ResultOutcome.Victory ? rd.ActiveStoryScript.winLines : rd.ActiveStoryScript.loseLines;
+                if (lines != null && lines.Length > 0) epText = string.Join("\n", lines);
+            }
+            else if (rd != null && rd.ActiveEpisode != null)
             {
                 string[] lines = outc == ResultOutcome.Victory ? rd.ActiveEpisode.winLines : rd.ActiveEpisode.loseLines;
                 if (lines != null && lines.Length > 0) epText = string.Join("\n", lines);
@@ -1121,10 +1196,11 @@ namespace KanoAyuWGMT.UI
             NavigateTo(ScreenState.Options);
         }
 
-        private void CyclePartner(int delta)
+        private void CyclePartner(int delta, ScreenState redrawScreen = ScreenState.Options)
         {
             PlayClick();
             IReadOnlyList<CharacterProfileEntry> list = GameDataCatalog.Characters;
+            CharacterProfileEntry prev = GameDataCatalog.GetCharacter(SaveDataManager.Data.partnerCharId);
             int idx = 0;
 
             for (int i = 0; i < list.Count; i++)
@@ -1137,9 +1213,15 @@ namespace KanoAyuWGMT.UI
             }
 
             idx = (idx + delta + list.Count) % list.Count;
-            SaveDataManager.Data.partnerCharId = list[idx].id;
+            CharacterProfileEntry next = list[idx];
+            SaveDataManager.Data.partnerCharId = next.id;
+            if (string.IsNullOrEmpty(SaveDataManager.Data.driverName)
+                || (prev != null && SaveDataManager.Data.driverName == prev.name))
+            {
+                SaveDataManager.Data.driverName = next.name;
+            }
             SaveDataManager.Save();
-            NavigateTo(ScreenState.Options);
+            NavigateTo(redrawScreen);
         }
 
         private void ApplySelectedCar(CarSpecEntry car)

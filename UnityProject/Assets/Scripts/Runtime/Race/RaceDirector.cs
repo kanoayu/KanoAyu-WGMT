@@ -19,6 +19,13 @@ namespace KanoAyuWGMT.Race
         public CarSpecEntry ActivePlayerCarSpec { get; private set; }
         public CarSpecEntry ActiveRivalCarSpec { get; private set; }
         public CharacterProfileEntry ActiveRivalChar { get; private set; }
+        public PartnerEpisodeScript ActiveStoryScript { get; private set; }
+        public bool IsMirrorMatch => ActiveStoryScript != null && ActiveStoryScript.isMirror;
+        public string ActiveRivalDisplayName =>
+            IsMirrorMatch && !string.IsNullOrEmpty(ActiveStoryScript.mirrorRivalName)
+                ? ActiveStoryScript.mirrorRivalName
+                : (ActiveRivalChar != null ? ActiveRivalChar.name : "");
+        public bool ActiveCutInIsMirrorRival { get; private set; }
         public ArcadeVehiclePhysics PlayerVehicle { get; private set; }
         public ArcadeVehiclePhysics RivalVehicle { get; private set; }
 
@@ -48,6 +55,7 @@ namespace KanoAyuWGMT.Race
         private int _lastCountdownInt = 4;
         private bool _triggered300CutIn;
         private bool _triggeredOvertakeCutIn;
+        private bool _triggeredRivalMidCutIn;
         private bool _wasBehind;
 
         private void Awake()
@@ -90,9 +98,22 @@ namespace KanoAyuWGMT.Race
             ActiveRivalChar = GameDataCatalog.GetCharacter(episode.rivalCharId);
 
             SavePayload save = SaveDataManager.Data;
+            ActiveStoryScript = episode.GetScriptForPartner(save.partnerCharId);
             TuningTier tier = save.storyStepTunePs >= 750
                 ? TuningTier.WanganMax840
                 : (save.storyStepTunePs >= 520 ? TuningTier.Street600 : TuningTier.Stock);
+
+            string rivalHex = episode.rivalColor;
+            bool sameColorCar = save.selectedCarId == episode.rivalCarId
+                && string.Equals(save.selectedColorHex, episode.rivalColor, StringComparison.OrdinalIgnoreCase);
+            if ((IsMirrorMatch || sameColorCar) && ActiveStoryScript != null && !string.IsNullOrEmpty(ActiveStoryScript.mirrorRivalColor))
+            {
+                rivalHex = ActiveStoryScript.mirrorRivalColor;
+            }
+            else if (IsMirrorMatch)
+            {
+                rivalHex = "#181C26";
+            }
 
             LaunchRace(
                 save.selectedCarId,
@@ -100,7 +121,7 @@ namespace KanoAyuWGMT.Race
                 tier,
                 (TransmissionMode)save.selectedTransmission,
                 episode.rivalCarId,
-                GameDataCatalog.ParseHexColor(episode.rivalColor, Color.red),
+                GameDataCatalog.ParseHexColor(rivalHex, Color.red),
                 (DifficultyLevel)Mathf.Clamp(episode.difficulty, 0, 2),
                 TrafficDensity.Normal
             );
@@ -110,12 +131,14 @@ namespace KanoAyuWGMT.Race
         {
             ActiveMode = GameModeType.Arcade;
             ActiveEpisode = null;
+            ActiveStoryScript = null;
             SavePayload save = SaveDataManager.Data;
             ActiveCourse = (CourseId)save.selectedCourse;
 
             int rivalEp = UnityEngine.Random.Range(1, GameDataCatalog.Episodes.Count + 1);
             StoryEpisodeEntry ep = GameDataCatalog.GetEpisode(rivalEp);
             ActiveRivalChar = GameDataCatalog.GetCharacter(ep.rivalCharId);
+            string rivalHex = (ActiveRivalChar != null && ActiveRivalChar.id == save.partnerCharId) ? "#1C2234" : ep.rivalColor;
 
             LaunchRace(
                 save.selectedCarId,
@@ -123,7 +146,7 @@ namespace KanoAyuWGMT.Race
                 (TuningTier)save.selectedTuning,
                 (TransmissionMode)save.selectedTransmission,
                 ep.rivalCarId,
-                GameDataCatalog.ParseHexColor(ep.rivalColor, Color.red),
+                GameDataCatalog.ParseHexColor(rivalHex, Color.red),
                 (DifficultyLevel)save.settings.difficulty,
                 (TrafficDensity)save.selectedTraffic
             );
@@ -133,6 +156,7 @@ namespace KanoAyuWGMT.Race
         {
             ActiveMode = GameModeType.TimeAttack;
             ActiveEpisode = null;
+            ActiveStoryScript = null;
             ActiveRivalChar = null;
             SavePayload save = SaveDataManager.Data;
             ActiveCourse = (CourseId)save.selectedCourse;
@@ -149,7 +173,7 @@ namespace KanoAyuWGMT.Race
             );
         }
 
-        public void TriggerCutIn(string charId, string text, float duration = 3.2f)
+        public void TriggerCutIn(string charId, string text, float duration = 3.2f, bool isMirrorRival = false)
         {
             if (SaveDataManager.Data.cutInState != (int)AssistState.On)
             {
@@ -164,6 +188,7 @@ namespace KanoAyuWGMT.Race
             ActiveCutInCharId = charId;
             ActiveCutInText = text;
             ActiveCutInTimer = duration;
+            ActiveCutInIsMirrorRival = isMirrorRival;
         }
 
         public void ReturnToGarage()
@@ -240,6 +265,7 @@ namespace KanoAyuWGMT.Race
             LastOutcome = ResultOutcome.None;
             _triggered300CutIn = false;
             _triggeredOvertakeCutIn = false;
+            _triggeredRivalMidCutIn = false;
             _wasBehind = true;
 
             CharacterProfileEntry partner = GameDataCatalog.GetCharacter(SaveDataManager.Data.partnerCharId);
@@ -448,6 +474,18 @@ namespace KanoAyuWGMT.Race
                 {
                     TriggerCutIn(partner.id, partner.quoteOvertake, 2.8f);
                 }
+            }
+
+            if (!_triggeredRivalMidCutIn
+                && ElapsedTime >= 8.5f
+                && Mathf.Abs(GapMeters) < 48f
+                && ActiveCutInTimer <= 0f
+                && ActiveStoryScript != null
+                && ActiveRivalChar != null
+                && !string.IsNullOrEmpty(ActiveStoryScript.rivalMidCutIn))
+            {
+                _triggeredRivalMidCutIn = true;
+                TriggerCutIn(ActiveRivalChar.id, ActiveStoryScript.rivalMidCutIn, 3.2f, IsMirrorMatch);
             }
 
             _wasBehind = GapMeters < 0f;

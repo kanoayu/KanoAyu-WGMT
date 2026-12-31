@@ -3,6 +3,7 @@
     {
       "id": "char_protagonist",
       "name": "天宮 凛",
+      "shortName": "凛",
       "title": "ちびっこ夜明けヒロイン",
       "carId": "nissan_skyline_r34",
       "themeColor": "#33C8FF",
@@ -16,6 +17,7 @@
     {
       "id": "char_ep01",
       "name": "藤咲 拓海奈",
+      "shortName": "拓海奈",
       "title": "ねむねむパンダちゃん",
       "carId": "toyota_levin_ae86",
       "themeColor": "#E6ECF2",
@@ -29,6 +31,7 @@
     {
       "id": "char_ep02",
       "name": "高嶺 涼香",
+      "shortName": "涼香",
       "title": "おりこう白いりぼんっ娘",
       "carId": "mazda_rx7_fc3s",
       "themeColor": "#B8D8FF",
@@ -42,6 +45,7 @@
     {
       "id": "char_ep03",
       "name": "高嶺 啓奈",
+      "shortName": "啓奈",
       "title": "ツインドリルなきいろっ娘",
       "carId": "mazda_rx7_fd3s",
       "themeColor": "#FFD23A",
@@ -55,6 +59,7 @@
     {
       "id": "char_ep04",
       "name": "六連星 蒼依",
+      "shortName": "蒼依",
       "title": "げんきいっぱいボクサーちゃん",
       "carId": "subaru_impreza_gc8",
       "themeColor": "#2D7BFF",
@@ -68,6 +73,7 @@
     {
       "id": "char_ep05",
       "name": "クラウディア・ロッシ",
+      "shortName": "クラウディア",
       "title": "ベレー帽のあかいおひめさま",
       "carId": "alfa_155_v6_ti",
       "themeColor": "#FF3B45",
@@ -81,6 +87,7 @@
     {
       "id": "char_ep06",
       "name": "時任 未来",
+      "shortName": "未来",
       "title": "まるめがねのちびはつめいっ娘",
       "carId": "dmc_delorean_dmc12",
       "themeColor": "#A7C8E8",
@@ -89,11 +96,12 @@
       "bio": "おっきなまるめがねと白衣のすそがぱたぱた可愛い三つ編みっ娘。きらきらステンレスのDM-12で湾岸じっけん中！",
       "quoteStart": "「ぴぴぴっ！はかせ、300キロじっけんスタートだよーっ！」",
       "quoteOvertake": "「わーい！じくうがびよーんってのびちゃうかも〜！」",
-      "quoteHighSpeed": "「けいそくふのーっ！りんちゃん、だいせいこうだよー！」"
+      "quoteHighSpeed": "「けいそくふのーっ！はかせの実験、だいせいこうだよー！」"
     },
     {
       "id": "char_ep07",
       "name": "黒羽 零奈",
+      "shortName": "零奈",
       "title": "ねこみみヘッドホンの無口っ娘",
       "carId": "nissan_skyline_r34",
       "themeColor": "#3A8BFF",
@@ -107,6 +115,7 @@
     {
       "id": "char_ep08",
       "name": "レオナ・ヴェーバー",
+      "shortName": "レオナ",
       "title": "あお×しろりぼんの小騎士っ娘",
       "carId": "bmw_m3_gtr_e46",
       "themeColor": "#63B0FF",
@@ -115,24 +124,26 @@
       "bio": "銀のショートヘアにカチューシャりぼんが似合う小柄なドイツっ娘。Mカラーのぶかぶかジャケットで真っ向勝負！",
       "quoteStart": "「ぜんりょくでいくよ！あおいストライプ、みせてあげるっ」",
       "quoteOvertake": "「これがGTマシンのかそくだよ！ついてきてね！」",
-      "quoteHighSpeed": "「す、すごいスピード……！むねがどきどきするよ、りん！」"
+      "quoteHighSpeed": "「す、すごいスピード……！むねがどきどきするよっ！」"
     },
     {
       "id": "char_ep09",
       "name": "神崎 竜姫",
+      "shortName": "竜姫",
       "title": "ぴんくツインテの小悪魔っ娘",
       "carId": "toyota_supra_jza80",
       "themeColor": "#FF80C0",
       "age": "13",
       "personality": "あまえんぼ＆いたずらっこな800馬力使い",
       "bio": "いちゴミルク色の高めツインテールとハートピンがキュートな少女。800PSのRZでぴょーんとぶっ飛ぶよ！",
-      "quoteStart": "「やっほー♪ おっきなRZで、りんちゃんのことおいこしちゃうぞ〜」",
+      "quoteStart": "「やっほー♪ 800馬力の本気、たっぷりみせちゃうぞ〜！」",
       "quoteOvertake": "「えへへーっ、ひっかかったね！まだまだまけないもん！」",
       "quoteHighSpeed": "「きゃーっ！320キロ、くるまがふわってしちゃうよー！」"
     },
     {
       "id": "char_ep10",
       "name": "鳳 紅羽",
+      "shortName": "紅羽",
       "title": "ゴスロリりぼんの深紅ちゃん",
       "carId": "ferrari_f40",
       "themeColor": "#FF2E54",
@@ -146,6 +157,7 @@
     {
       "id": "char_ep11",
       "name": "エリカ・クラプティ",
+      "shortName": "エリカ",
       "title": "むらさき蝶々りぼんの夢見っ娘",
       "carId": "ferrari_sp12_ec",
       "themeColor": "#FF5638",
@@ -159,13 +171,14 @@
     {
       "id": "char_ep12",
       "name": "朝倉 魅音",
+      "shortName": "魅音",
       "title": "湾岸のちっちゃな王女さま",
       "carId": "ferrari_f80",
       "themeColor": "#BA55FF",
       "age": "14",
       "personality": "きらきら笑顔の小さなキング・オブ・ワンガン",
       "bio": "ちっちゃな金の王冠ピンと桜白のロングヘアがまぶしい最終ボスのちび王女さま。最強SF-80でみんなの夢を乗せて走るよ！",
-      "quoteStart": "「よくここまでこれたね、りんっ！さいごのナイトパレード、はじめよっか♪」",
+      "quoteStart": "「ふふっ♪ 王女さまのナイトパレード、ぜんかいではじめよっか♪」",
       "quoteOvertake": "「えへっ♪ まだまだわたしのせなか、おいこさせないよー！」",
       "quoteHighSpeed": "「わぁ……っ！よぞらがおほしさまみたいに流れてく……だいすきっ！」"
     }

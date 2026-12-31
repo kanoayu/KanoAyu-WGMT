@@ -61,7 +61,7 @@ namespace KanoAyuWGMT.Editor
             }
             else
             {
-                Debug.Log("[WGMT-VERIFY] All 33 cars, 16 env/traffic models, 13 anime girl portraits, 3 courses, 12 story episodes verified OK");
+                Debug.Log("[WGMT-VERIFY] All 33 cars, 16 env/traffic models, 13 anime girl portraits, 3 courses, 13 story episodes verified OK");
             }
 
             VerifyDrivingSimulation();
@@ -1140,7 +1140,64 @@ namespace KanoAyuWGMT.Editor
                 Require(c1InPeak > 12.0f, $"C1Inner peak corner too gentle={c1InPeak}");
                 Require(c1OutPeak < -12.0f, $"C1Outer peak corner too gentle={c1OutPeak}");
 
-                Debug.Log($"[WGMT-DRIVE-TEST] PASSED ALL 7 SCENARIOS! Wangan={car.SpeedKmh:0.0}km/h(G{car.CurrentGear}) C1Peak={peakRivalKmh:0.0}km/h Dist={rC1.TotalProgressMeters:0.0}m Wall={wallRatio:P1} DG={pDg.SpeedKmh:0.0} vs HG={pHg.SpeedKmh:0.0}");
+                // 8. Partner-Adaptive Scenario & Same-Character Mirror-Match Coverage (13x13 = 169 scripts!)
+                Require(GameDataCatalog.Characters.Count == 13, $"Expected 13 chars, got {GameDataCatalog.Characters.Count}");
+                Require(GameDataCatalog.Episodes.Count == 13, $"Expected 13 episodes, got {GameDataCatalog.Episodes.Count}");
+
+                for (int ci = 0; ci < GameDataCatalog.Characters.Count; ci++)
+                {
+                    CharacterProfileEntry ch = GameDataCatalog.Characters[ci];
+                    Require(!string.IsNullOrEmpty(ch.shortName), $"Missing shortName on {ch.id}");
+                    if (ch.id != "char_protagonist")
+                    {
+                        Require(!ch.quoteStart.Contains("りん") && !ch.quoteStart.Contains("凛"), $"Hardcoded Rin in quoteStart of {ch.id}: {ch.quoteStart}");
+                        Require(!ch.quoteOvertake.Contains("りん") && !ch.quoteOvertake.Contains("凛"), $"Hardcoded Rin in quoteOvertake of {ch.id}: {ch.quoteOvertake}");
+                        Require(!ch.quoteHighSpeed.Contains("りん") && !ch.quoteHighSpeed.Contains("凛"), $"Hardcoded Rin in quoteHighSpeed of {ch.id}: {ch.quoteHighSpeed}");
+                    }
+                }
+
+                int totalChecked = 0;
+                int mirrorCount = 0;
+                foreach (StoryEpisodeEntry ep in GameDataCatalog.Episodes)
+                {
+                    foreach (CharacterProfileEntry ch in GameDataCatalog.Characters)
+                    {
+                        PartnerEpisodeScript sc = ep.GetScriptForPartner(ch.id);
+                        Require(sc != null && sc.partnerCharId == ch.id, $"Missing script ep={ep.episode} partner={ch.id}");
+                        Require(sc.introLines != null && sc.introLines.Length >= 3, $"Short intro ep={ep.episode} partner={ch.id}");
+                        Require(sc.winLines != null && sc.winLines.Length >= 2, $"Short win ep={ep.episode} partner={ch.id}");
+                        Require(sc.loseLines != null && sc.loseLines.Length >= 1, $"Short lose ep={ep.episode} partner={ch.id}");
+                        Require(!string.IsNullOrEmpty(sc.rivalMidCutIn), $"Empty rivalMidCutIn ep={ep.episode} partner={ch.id}");
+
+                        bool expectMirror = ch.id == ep.rivalCharId;
+                        Require(sc.isMirror == expectMirror, $"Mirror flag mismatch ep={ep.episode} partner={ch.id}");
+                        if (expectMirror)
+                        {
+                            Require(!string.IsNullOrEmpty(sc.mirrorRivalName) && !string.IsNullOrEmpty(sc.mirrorRivalColor), $"Missing mirror metadata ep={ep.episode} partner={ch.id}");
+                            mirrorCount++;
+                        }
+
+                        bool partnerSpeaks = false;
+                        foreach (string ln in sc.introLines)
+                        {
+                            if (ln.StartsWith(ch.shortName + "「", StringComparison.Ordinal))
+                            {
+                                partnerSpeaks = true;
+                            }
+                            if (ch.id != "char_protagonist" && ep.rivalCharId != "char_protagonist")
+                            {
+                                Require(!ln.Contains("凛「") && !ln.Contains("りんちゃん") && !ln.Contains("りんっ"),
+                                    $"Hardcoded Rin leaked in ep={ep.episode} partner={ch.id}: {ln}");
+                            }
+                        }
+                        Require(partnerSpeaks, $"Partner {ch.id} never speaks in intro ep={ep.episode}");
+                        totalChecked++;
+                    }
+                }
+                Require(totalChecked == 169 && mirrorCount == 13, $"Coverage mismatch checked={totalChecked} mirror={mirrorCount}");
+
+                Debug.Log($"[WGMT-SCENARIO-TEST] PASSED 169/169 partner scripts & 13/13 mirror matches!");
+                Debug.Log($"[WGMT-DRIVE-TEST] PASSED ALL 8 SCENARIOS! Wangan={car.SpeedKmh:0.0}km/h(G{car.CurrentGear}) C1Peak={peakRivalKmh:0.0}km/h Dist={rC1.TotalProgressMeters:0.0}m Wall={wallRatio:P1} DG={pDg.SpeedKmh:0.0} vs HG={pHg.SpeedKmh:0.0}");
             }
             finally
             {

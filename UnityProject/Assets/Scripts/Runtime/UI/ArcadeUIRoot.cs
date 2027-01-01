@@ -62,6 +62,9 @@ namespace KanoAyuWGMT.UI
         private ResultOutcome _storyIntroOutcome = ResultOutcome.None;
         private GameModeType _pendingMode = GameModeType.Arcade;
         private int _optionsTab; // 0 = Character/Profile, 1 = Graphics, 2 = KeyConfig
+        private int _customTab; // 0 = Tuning, 1 = Dress-Up, 2 = Titles
+        private GaragePreviewAngle _previewAngle = GaragePreviewAngle.FrontQuarter;
+        private string _customToast = "";
 
         private readonly Dictionary<string, Texture2D> _charTexCache = new Dictionary<string, Texture2D>();
         private readonly Dictionary<string, Texture2D> _carTexCache = new Dictionary<string, Texture2D>();
@@ -128,6 +131,10 @@ namespace KanoAyuWGMT.UI
                     break;
                 case ScreenState.Options:
                     BuildOptionsView();
+                    break;
+                case ScreenState.Customize:
+                    try { RaceDirector.Instance?.ReturnToGarage(_previewAngle); } catch (Exception ex) { Debug.LogWarning($"[WGMT] Garage customize fallback: {ex.Message}"); }
+                    BuildCustomizeView();
                     break;
                 case ScreenState.Racing:
                     _minimap?.SetCourse(HighwayWorldBuilder.Instance?.ActiveSpline);
@@ -234,43 +241,68 @@ namespace KanoAyuWGMT.UI
             MakeText(bubble.transform, $"{partner.name}  [{partner.title}]", 18, CyanAccent, TextAnchor.UpperLeft, new Vector2(0.05f, 0.56f), new Vector2(0.95f, 0.92f));
             MakeText(bubble.transform, partner.quoteStart, 20, Color.white, TextAnchor.LowerLeft, new Vector2(0.05f, 0.12f), new Vector2(0.95f, 0.55f));
 
-            // Left arcade title logo & 4 mode buttons
-            MakeText(root.transform, "KanoAyu", 46, CyanAccent, TextAnchor.MiddleLeft, new Vector2(0.05f, 0.80f), new Vector2(0.52f, 0.92f), useNumFont: true);
-            MakeText(root.transform, "WGMT", 82, Color.white, TextAnchor.MiddleLeft, new Vector2(0.05f, 0.67f), new Vector2(0.55f, 0.84f), useNumFont: true);
-            MakeText(root.transform, "東京首都高 深夜最高速バトル  ×  33車種・美少女ライバル12話", 18, AmberAccent, TextAnchor.MiddleLeft, new Vector2(0.055f, 0.62f), new Vector2(0.56f, 0.68f));
+            // Left arcade title logo & 4 mode buttons + PlayStyle toggle
+            MakeText(root.transform, "KanoAyu", 42, CyanAccent, TextAnchor.MiddleLeft, new Vector2(0.05f, 0.85f), new Vector2(0.52f, 0.95f), useNumFont: true);
+            MakeText(root.transform, "WGMT", 72, Color.white, TextAnchor.MiddleLeft, new Vector2(0.05f, 0.72f), new Vector2(0.55f, 0.87f), useNumFont: true);
+            MakeText(root.transform, "東京首都高 クローズド・ナイトサーキット  ×  33車種・小学1〜2年生の美少女レーサー13人", 14, AmberAccent, TextAnchor.MiddleLeft, new Vector2(0.052f, 0.675f), new Vector2(0.56f, 0.73f));
 
-            MakeArcadeButton(root.transform, "STORY MODE   |   ストーリーモード", new Vector2(0.05f, 0.50f), new Vector2(0.46f, 0.58f), CyanAccent, () =>
+            SavePayload save = SaveDataManager.Data;
+            PlayStyleMode style = SaveDataManager.GetPlayStyle();
+            bool isPro = style == PlayStyleMode.Pro;
+            Color styleCol = isPro ? new Color(1.0f, 0.56f, 0.18f) : new Color(0.28f, 0.92f, 0.68f);
+            string styleLabel = isPro
+                ? "★ PRO MODE（300PS育成・称号・WP） ⇄ 切替"
+                : "☆ BEGINNER MODE（チューン済・全パーツ無料） ⇄ 切替";
+            MakeArcadeButton(root.transform, styleLabel, new Vector2(0.05f, 0.595f), new Vector2(0.48f, 0.665f), styleCol, () =>
+            {
+                PlayClick();
+                SaveDataManager.SetPlayStyle(isPro ? PlayStyleMode.Beginner : PlayStyleMode.Pro);
+                NavigateTo(ScreenState.Title);
+            }, fontSize: 13);
+
+            string wpInfo = isPro ? $"WP: {save.wanganPoints}" : "WP: FREE";
+            MakeText(root.transform, $"【{save.activeTitle}】 {save.driverName}   |   {wpInfo}", 14, CyanAccent, TextAnchor.MiddleLeft, new Vector2(0.055f, 0.550f), new Vector2(0.52f, 0.595f));
+
+            MakeArcadeButton(root.transform, "STORY MODE   |   ストーリーモード", new Vector2(0.05f, 0.46f), new Vector2(0.46f, 0.54f), CyanAccent, () =>
             {
                 PlayClick();
                 _pendingMode = GameModeType.Story;
                 NavigateTo(ScreenState.StorySelect);
             });
 
-            MakeArcadeButton(root.transform, "ARCADE MODE   |   アーケード対戦", new Vector2(0.05f, 0.40f), new Vector2(0.46f, 0.48f), AmberAccent, () =>
+            MakeArcadeButton(root.transform, "ARCADE MODE   |   アーケード対戦", new Vector2(0.05f, 0.37f), new Vector2(0.46f, 0.45f), AmberAccent, () =>
             {
                 PlayClick();
                 _pendingMode = GameModeType.Arcade;
                 NavigateTo(ScreenState.CarCourseSelect);
             });
 
-            MakeArcadeButton(root.transform, "TIME ATTACK   |   タイムアタック", new Vector2(0.05f, 0.30f), new Vector2(0.46f, 0.38f), new Color(0.32f, 0.95f, 0.62f), () =>
+            MakeArcadeButton(root.transform, "TIME ATTACK   |   タイムアタック", new Vector2(0.05f, 0.28f), new Vector2(0.46f, 0.36f), new Color(0.32f, 0.95f, 0.62f), () =>
             {
                 PlayClick();
                 _pendingMode = GameModeType.TimeAttack;
                 NavigateTo(ScreenState.CarCourseSelect);
             });
 
-            MakeArcadeButton(root.transform, "OPTIONS / PROFILE   |   キャラ・設定", new Vector2(0.05f, 0.20f), new Vector2(0.46f, 0.28f), new Color(0.76f, 0.56f, 1.0f), () =>
+            MakeArcadeButton(root.transform, "TUNING / DRESS-UP   |   育成・外見カスタム", new Vector2(0.05f, 0.19f), new Vector2(0.46f, 0.27f), new Color(1.0f, 0.42f, 0.72f), () =>
+            {
+                PlayClick();
+                _customTab = 1;
+                _customToast = "";
+                NavigateTo(ScreenState.Customize);
+            }, fontSize: 16);
+
+            MakeArcadeButton(root.transform, "OPTIONS / PROFILE   |   キャラ・設定", new Vector2(0.05f, 0.10f), new Vector2(0.31f, 0.18f), new Color(0.76f, 0.56f, 1.0f), () =>
             {
                 PlayClick();
                 _optionsTab = 0;
                 NavigateTo(ScreenState.Options);
-            });
+            }, fontSize: 14);
 
-            MakeArcadeButton(root.transform, "QUIT GAME   |   ゲーム終了", new Vector2(0.05f, 0.10f), new Vector2(0.46f, 0.18f), RedAccent, () =>
+            MakeArcadeButton(root.transform, "QUIT | 終了", new Vector2(0.32f, 0.10f), new Vector2(0.46f, 0.18f), RedAccent, () =>
             {
                 QuitGame();
-            });
+            }, fontSize: 15);
 
             string api = GraphicsConfigurator.Instance != null ? GraphicsConfigurator.Instance.GetApiSummary() : SystemInfo.graphicsDeviceType.ToString();
             MakeText(root.transform, $"API: {api}   |   Cmd+Enter: 画面切替   |   C / V: 視点切替", 13, new Color(0.75f, 0.85f, 0.98f, 0.88f), TextAnchor.MiddleLeft, new Vector2(0.05f, 0.02f), new Vector2(0.55f, 0.08f));
@@ -333,15 +365,19 @@ namespace KanoAyuWGMT.UI
             string displayName = isMirror && !string.IsNullOrEmpty(pScript.mirrorRivalName) ? pScript.mirrorRivalName : rival.name;
             string displayTitle = isMirror && !string.IsNullOrEmpty(pScript.mirrorRivalTitle) ? pScript.mirrorRivalTitle : rival.title;
 
-            MakeText(card.transform, $"{headTag}  {ep.subtitle}   [{statusTxt}]", 15, isMirror ? new Color(0.94f, 0.56f, 1.0f) : AmberAccent, TextAnchor.MiddleLeft, new Vector2(0.48f, 0.84f), new Vector2(0.96f, 0.94f));
-            MakeText(card.transform, displayName, 36, Color.white, TextAnchor.MiddleLeft, new Vector2(0.48f, 0.72f), new Vector2(0.96f, 0.84f));
-            MakeText(card.transform, $"{displayTitle}  |  {rival.personality}", 16, CyanAccent, TextAnchor.MiddleLeft, new Vector2(0.48f, 0.64f), new Vector2(0.96f, 0.72f));
+            MakeText(card.transform, $"{headTag}  {ep.subtitle}   [{statusTxt}]", 14, isMirror ? new Color(0.94f, 0.56f, 1.0f) : AmberAccent, TextAnchor.MiddleLeft, new Vector2(0.48f, 0.85f), new Vector2(0.96f, 0.94f));
+            MakeText(card.transform, displayName, 34, Color.white, TextAnchor.MiddleLeft, new Vector2(0.48f, 0.74f), new Vector2(0.96f, 0.85f));
+            MakeText(card.transform, $"{displayTitle}\n{rival.personality}", 14, CyanAccent, TextAnchor.UpperLeft, new Vector2(0.48f, 0.635f), new Vector2(0.96f, 0.735f));
 
             string previewLine = (pScript != null && pScript.introLines != null && pScript.introLines.Length > 0) ? pScript.introLines[0] : rival.bio;
-            MakeText(card.transform, $"シナリオ予告:\n{previewLine}", 16, new Color(0.92f, 0.95f, 1.0f), TextAnchor.UpperLeft, new Vector2(0.48f, 0.45f), new Vector2(0.95f, 0.63f));
+            MakeText(card.transform, $"シナリオ予告:\n{previewLine}", 14, new Color(0.92f, 0.95f, 1.0f), TextAnchor.UpperLeft, new Vector2(0.48f, 0.445f), new Vector2(0.96f, 0.625f));
 
-            MakeRawImage(card.transform, LoadCarTex(rivalCar.id), new Vector2(0.48f, 0.20f), new Vector2(0.93f, 0.44f), true);
-            MakeText(card.transform, $"愛車: {rivalCar.DisplayTitle} [{rivalCar.code}]   目標: {ep.targetPs} PS  |  {CourseLayouts.GetInfo(ep.GetCourseId()).DisplayName}", 15, AmberAccent, TextAnchor.MiddleLeft, new Vector2(0.48f, 0.10f), new Vector2(0.96f, 0.19f));
+            MakeRawImage(card.transform, LoadCarTex(rivalCar.id), new Vector2(0.48f, 0.21f), new Vector2(0.93f, 0.43f), true);
+            bool isProStory = SaveDataManager.GetPlayStyle() == PlayStyleMode.Pro;
+            int dispTargetPs = isProStory ? WmmtProgressionSystem.GetProRivalPs(ep.episode) : ep.targetPs;
+            CarGarageCard myCard = SaveDataManager.GetOrCreateCarCard(save.selectedCarId);
+            string myStat = isProStory ? $"愛機:{myCard.GetProHorsepower()}PS (P{myCard.powerStep}/H{myCard.handlingStep})" : "BEGINNER";
+            MakeText(card.transform, $"相手: {rivalCar.DisplayTitle} [{rivalCar.code}]   目標: {dispTargetPs} PS\n{CourseLayouts.GetInfo(ep.GetCourseId()).DisplayName}   |   {myStat}", 13, AmberAccent, TextAnchor.MiddleLeft, new Vector2(0.48f, 0.08f), new Vector2(0.96f, 0.20f));
 
             MakeArcadeButton(root.transform, "BACK  |  戻る", new Vector2(0.04f, 0.03f), new Vector2(0.24f, 0.10f), new Color(0.55f, 0.65f, 0.8f), () =>
             {
@@ -405,10 +441,10 @@ namespace KanoAyuWGMT.UI
             Color rBase = isMirror ? MirrorTint : Color.white;
             rightImg.color = partnerSpeaking ? new Color(rBase.r * 0.58f, rBase.g * 0.58f, rBase.b * 0.62f, 1f) : rBase;
 
-            // Nameplates under each portrait
+            // Nameplates raised cleanly above dialogue box top edge (zero overlap!)
             string rightName = isMirror && !string.IsNullOrEmpty(pScript.mirrorRivalName) ? pScript.mirrorRivalName : rival.name;
-            AddOutline(MakeText(root.transform, partner.name, 19, partner.GetThemeColor(), TextAnchor.MiddleCenter, new Vector2(0.05f, 0.24f), new Vector2(0.39f, 0.29f)));
-            AddOutline(MakeText(root.transform, rightName, 19, isMirror ? new Color(0.90f, 0.58f, 1.0f) : rival.GetThemeColor(), TextAnchor.MiddleCenter, new Vector2(0.61f, 0.24f), new Vector2(0.95f, 0.29f)));
+            AddOutline(MakeText(root.transform, partner.name, 19, partner.GetThemeColor(), TextAnchor.MiddleCenter, new Vector2(0.05f, 0.258f), new Vector2(0.39f, 0.308f)));
+            AddOutline(MakeText(root.transform, rightName, 19, isMirror ? new Color(0.90f, 0.58f, 1.0f) : rival.GetThemeColor(), TextAnchor.MiddleCenter, new Vector2(0.61f, 0.258f), new Vector2(0.95f, 0.308f)));
 
             // Center Episode Title Card
             string epHead = outcome == ResultOutcome.None
@@ -458,7 +494,18 @@ namespace KanoAyuWGMT.UI
             CarSpecEntry car = cars[Mathf.Clamp(_carIndex, 0, cars.Count - 1)];
             SavePayload save = SaveDataManager.Data;
 
-            MakeText(root.transform, $"{_pendingMode.ToString().ToUpperInvariant()}  —  MACHINE & COURSE SELECT", 28, CyanAccent, TextAnchor.MiddleLeft, new Vector2(0.04f, 0.90f), new Vector2(0.70f, 0.97f), useNumFont: true);
+            MakeText(root.transform, $"{_pendingMode.ToString().ToUpperInvariant()}  —  MACHINE & COURSE SELECT", 26, CyanAccent, TextAnchor.MiddleLeft, new Vector2(0.04f, 0.90f), new Vector2(0.56f, 0.97f), useNumFont: true);
+
+            PlayStyleMode curStyle = SaveDataManager.GetPlayStyle();
+            bool isProCar = curStyle == PlayStyleMode.Pro;
+            CarGarageCard curCard = SaveDataManager.GetOrCreateCarCard(car.id);
+            MakeArcadeButton(root.transform, isProCar ? "★ PRO MODE ⇄" : "☆ BEGINNER ⇄", new Vector2(0.58f, 0.90f), new Vector2(0.77f, 0.97f), isProCar ? AmberAccent : new Color(0.32f, 0.95f, 0.62f), () =>
+            {
+                PlayClick();
+                SaveDataManager.SetPlayStyle(isProCar ? PlayStyleMode.Beginner : PlayStyleMode.Pro);
+                NavigateTo(ScreenState.CarCourseSelect);
+            }, fontSize: 14);
+            MakeText(root.transform, isProCar ? $"WP: {save.wanganPoints}" : "ALL FREE", 18, AmberAccent, TextAnchor.MiddleRight, new Vector2(0.78f, 0.90f), new Vector2(0.96f, 0.97f), useNumFont: true);
 
             // Top-right 3D studio thumbnail + specs card
             SlantedCardGraphic info = MakeCard(root.transform, new Vector2(0.54f, 0.20f), new Vector2(0.96f, 0.88f), CardDark, CyanAccent);
@@ -467,7 +514,11 @@ namespace KanoAyuWGMT.UI
             MakeText(info.transform, $"{car.name} [{car.code}]", 26, Color.white, TextAnchor.MiddleLeft, new Vector2(0.06f, 0.40f), new Vector2(0.94f, 0.49f));
 
             TuningTier tier = (TuningTier)save.selectedTuning;
-            MakeText(info.transform, $"出力: {car.GetDisplayPs(tier)} PS  |  駆動: {car.drivetrain}  |  車重: {car.weightKg} kg\n最高速目安: {car.GetTopSpeed(tier)} km/h  |  {car.aspiration}\n{car.lore}", 16, new Color(0.88f, 0.94f, 1.0f), TextAnchor.UpperLeft, new Vector2(0.06f, 0.19f), new Vector2(0.94f, 0.39f));
+            int shownPs = isProCar ? curCard.GetProHorsepower() : car.GetDisplayPs(tier);
+            int shownTop = isProCar
+                ? Mathf.RoundToInt(Mathf.Lerp(262f, Mathf.Max(330f, car.topSpeedMaxKmh), Mathf.Pow(Mathf.Clamp01((shownPs - 300f) / 540f), 0.85f)))
+                : car.GetTopSpeed(tier);
+            MakeText(info.transform, $"出力: {shownPs} PS  |  駆動: {car.drivetrain}  |  車重: {car.weightKg} kg\n最高速目安: {shownTop} km/h  |  {car.aspiration}\n{car.lore}", 16, new Color(0.88f, 0.94f, 1.0f), TextAnchor.UpperLeft, new Vector2(0.06f, 0.19f), new Vector2(0.94f, 0.39f));
 
             // Paint color swatches
             if (car.palette != null)
@@ -505,13 +556,26 @@ namespace KanoAyuWGMT.UI
             });
 
             string[] tuneLabels = { "STOCK", "STREET 600PS", "WANGAN 840PS" };
-            MakeArcadeButton(left.transform, $"TUNING: {tuneLabels[Mathf.Clamp(save.selectedTuning, 0, 2)]}", new Vector2(0.06f, 0.56f), new Vector2(0.94f, 0.67f), AmberAccent, () =>
+            if (isProCar)
             {
-                PlayClick();
-                save.selectedTuning = (save.selectedTuning + 1) % 3;
-                SaveDataManager.Save();
-                NavigateTo(ScreenState.CarCourseSelect);
-            });
+                MakeArcadeButton(left.transform, $"PRO TUNE: {curCard.GetProHorsepower()} PS  (P:{curCard.powerStep}/10  H:{curCard.handlingStep}/10)  ▸ 育成へ", new Vector2(0.06f, 0.56f), new Vector2(0.94f, 0.67f), AmberAccent, () =>
+                {
+                    PlayClick();
+                    _customTab = 0;
+                    _customToast = "";
+                    NavigateTo(ScreenState.Customize);
+                }, fontSize: 14);
+            }
+            else
+            {
+                MakeArcadeButton(left.transform, $"TUNING: {tuneLabels[Mathf.Clamp(save.selectedTuning, 0, 2)]}", new Vector2(0.06f, 0.56f), new Vector2(0.94f, 0.67f), AmberAccent, () =>
+                {
+                    PlayClick();
+                    save.selectedTuning = (save.selectedTuning + 1) % 3;
+                    SaveDataManager.Save();
+                    NavigateTo(ScreenState.CarCourseSelect);
+                });
+            }
 
             TransmissionMode tm = (TransmissionMode)save.selectedTransmission;
             MakeArcadeButton(left.transform, $"GEARBOX: {tm.ToString().ToUpperInvariant()} (AT / MT 切替)", new Vector2(0.06f, 0.44f), new Vector2(0.94f, 0.54f), CyanAccent, () =>
@@ -546,11 +610,19 @@ namespace KanoAyuWGMT.UI
             string bestStr = best > 0f ? FormatTime(best) : "--:--.---";
             MakeText(left.transform, $"コースベスト: {bestStr}   |   {cd.Subtitle}", 15, new Color(0.85f, 0.92f, 1.0f), TextAnchor.MiddleLeft, new Vector2(0.06f, 0.08f), new Vector2(0.94f, 0.18f));
 
-            MakeArcadeButton(root.transform, "BACK  |  戻る", new Vector2(0.04f, 0.05f), new Vector2(0.28f, 0.15f), new Color(0.55f, 0.65f, 0.8f), () =>
+            MakeArcadeButton(root.transform, "BACK  |  戻る", new Vector2(0.04f, 0.05f), new Vector2(0.24f, 0.15f), new Color(0.55f, 0.65f, 0.8f), () =>
             {
                 PlayClick();
                 NavigateTo(_pendingMode == GameModeType.Story ? ScreenState.StorySelect : ScreenState.Title);
             });
+
+            MakeArcadeButton(root.transform, isProCar ? "DRESS-UP  |  外見カスタム" : "DRESS-UP  |  無料カスタム", new Vector2(0.26f, 0.05f), new Vector2(0.52f, 0.15f), new Color(1.0f, 0.42f, 0.72f), () =>
+            {
+                PlayClick();
+                _customTab = 1;
+                _customToast = "";
+                NavigateTo(ScreenState.Customize);
+            }, fontSize: 15);
 
             MakeArcadeButton(root.transform, "RACE START  |  首都高へ出撃！", new Vector2(0.54f, 0.05f), new Vector2(0.96f, 0.15f), RedAccent, () =>
             {
@@ -626,8 +698,8 @@ namespace KanoAyuWGMT.UI
             SlantedCardGraphic card = MakeCard(parent, new Vector2(0.04f, 0.16f), new Vector2(0.96f, 0.77f), CardDark, partner.GetThemeColor());
             MakeRawImage(card.transform, LoadCharTex(partner.id), new Vector2(0.04f, 0.08f), new Vector2(0.34f, 0.92f), true);
 
-            MakeText(card.transform, $"現在のパートナー: {partner.name}  [{partner.title}]", 26, Color.white, TextAnchor.MiddleLeft, new Vector2(0.38f, 0.80f), new Vector2(0.95f, 0.91f));
-            MakeText(card.transform, $"{partner.personality}\n{partner.bio}", 17, new Color(0.86f, 0.93f, 1.0f), TextAnchor.UpperLeft, new Vector2(0.38f, 0.58f), new Vector2(0.95f, 0.79f));
+            MakeText(card.transform, $"現在のパートナー: {partner.name}  [{partner.title}]", 24, Color.white, TextAnchor.MiddleLeft, new Vector2(0.38f, 0.82f), new Vector2(0.95f, 0.92f));
+            MakeText(card.transform, $"学年・年齢: {partner.age}  |  【{save.activeTitle}】\n{partner.personality}\n{partner.bio}", 15, new Color(0.86f, 0.93f, 1.0f), TextAnchor.UpperLeft, new Vector2(0.38f, 0.56f), new Vector2(0.95f, 0.81f));
 
             // Partner switcher (all 13 heroines selectable right away or previewed cleanly!)
             MakeArcadeButton(card.transform, "◀ 前のキャラ", new Vector2(0.38f, 0.42f), new Vector2(0.65f, 0.54f), CyanAccent, () =>
@@ -873,7 +945,9 @@ namespace KanoAyuWGMT.UI
             _gearText.verticalOverflow = VerticalWrapMode.Overflow;
             _speedText.verticalOverflow = VerticalWrapMode.Overflow;
 
-            _driverHudText = MakeText(speedRim.transform, "天宮 凛", 20, Color.white, TextAnchor.MiddleCenter, new Vector2(0.52f, 0.44f), new Vector2(0.97f, 0.90f));
+            _driverHudText = MakeText(speedRim.transform, "天宮 凛", 16, Color.white, TextAnchor.MiddleCenter, new Vector2(0.51f, 0.42f), new Vector2(0.98f, 0.94f));
+            _driverHudText.verticalOverflow = VerticalWrapMode.Overflow;
+            _driverHudText.horizontalOverflow = HorizontalWrapMode.Overflow;
             _specText = MakeText(speedRim.transform, "600PS / B", 17, AmberAccent, TextAnchor.MiddleCenter, new Vector2(0.52f, 0.06f), new Vector2(0.97f, 0.44f), useNumFont: true);
 
             // Flat sibling text inside speedRim so nested Image never clips label layering
@@ -926,12 +1000,12 @@ namespace KanoAyuWGMT.UI
 
             if (_driverHudText != null)
             {
-                _driverHudText.text = SaveDataManager.Data.driverName;
+                _driverHudText.text = $"{SaveDataManager.Data.driverName}\n<size=11><color=#9EE6FF>【{SaveDataManager.Data.activeTitle}】</color></size>";
             }
 
             if (_specText != null)
             {
-                int ps = p.Spec != null ? p.Spec.GetDisplayPs(p.Tier) : 600;
+                int ps = p.ActiveDisplayPs > 0 ? p.ActiveDisplayPs : (p.Spec != null ? p.Spec.GetDisplayPs(p.Tier) : 600);
                 string balTag = p.Balance == HandlingBalance.HandlingHG ? "HG" : (p.Balance == HandlingBalance.DangerousDG ? "DG" : "B");
                 _specText.text = $"{ps}PS / {balTag}";
             }
@@ -1159,20 +1233,38 @@ namespace KanoAyuWGMT.UI
             string summary = rd != null
                 ? $"TIME: {FormatTime(rd.ElapsedTime)}\nGAP: {(rd.GapMeters >= 0f ? "+" : "")}{rd.GapMeters:0.0} m\nS1: {FormatTime(rd.Sector1Time)}  |  S2: {FormatTime(rd.Sector2Time)}"
                 : "";
-            MakeText(root.transform, summary, 24, Color.white, TextAnchor.UpperLeft, new Vector2(0.06f, 0.44f), new Vector2(0.56f, 0.70f));
+            MakeText(root.transform, summary, 22, Color.white, TextAnchor.UpperLeft, new Vector2(0.06f, 0.52f), new Vector2(0.56f, 0.72f));
+
+            RaceRewardSummary rew = rd != null ? rd.LastRewardSummary : null;
+            if (rew != null && !string.IsNullOrEmpty(rew.AwardedTitle))
+            {
+                Color tBorder = rew.IsNegativeTitle ? new Color(0.78f, 0.46f, 1.0f) : AmberAccent;
+                SlantedCardGraphic tCard = MakeCard(root.transform, new Vector2(0.06f, 0.36f), new Vector2(0.56f, 0.51f), CardDark, tBorder);
+                string headLbl = rew.IsNegativeTitle ? "▲ 称号がつきました…" : "★ NEW TITLE 獲得！";
+                MakeText(tCard.transform, $"{headLbl}   +{rew.EarnedPoints} WP  (TOTAL: {SaveDataManager.Data.wanganPoints} WP)", 15, tBorder, TextAnchor.MiddleLeft, new Vector2(0.04f, 0.56f), new Vector2(0.96f, 0.92f));
+                MakeText(tCard.transform, $"【{rew.AwardedTitle}】", 26, Color.white, TextAnchor.MiddleLeft, new Vector2(0.04f, 0.12f), new Vector2(0.96f, 0.58f));
+            }
+            else if (rew != null && !string.IsNullOrEmpty(rew.SummaryMessage))
+            {
+                MakeText(root.transform, rew.SummaryMessage, 18, AmberAccent, TextAnchor.MiddleLeft, new Vector2(0.06f, 0.40f), new Vector2(0.56f, 0.50f));
+            }
 
             string epText = "";
+            if (rew != null && rew.NewPs > rew.PrevPs)
+            {
+                epText = $"TUNE UP!!  {rew.PrevPs} PS  ▸  {rew.NewPs} PS  (P+{rew.AddedPowerSteps} / H+{rew.AddedHandlingSteps})\n";
+            }
             if (rd != null && rd.ActiveStoryScript != null)
             {
                 string[] lines = outc == ResultOutcome.Victory ? rd.ActiveStoryScript.winLines : rd.ActiveStoryScript.loseLines;
-                if (lines != null && lines.Length > 0) epText = string.Join("\n", lines);
+                if (lines != null && lines.Length > 0) epText += string.Join("\n", lines);
             }
             else if (rd != null && rd.ActiveEpisode != null)
             {
                 string[] lines = outc == ResultOutcome.Victory ? rd.ActiveEpisode.winLines : rd.ActiveEpisode.loseLines;
-                if (lines != null && lines.Length > 0) epText = string.Join("\n", lines);
+                if (lines != null && lines.Length > 0) epText += string.Join("\n", lines);
             }
-            MakeText(root.transform, epText, 20, CyanAccent, TextAnchor.UpperLeft, new Vector2(0.06f, 0.24f), new Vector2(0.56f, 0.43f));
+            MakeText(root.transform, epText, 18, CyanAccent, TextAnchor.UpperLeft, new Vector2(0.06f, 0.20f), new Vector2(0.56f, 0.35f));
 
             MakeArcadeButton(root.transform, "RETRY  |  もう一度", new Vector2(0.06f, 0.08f), new Vector2(0.28f, 0.17f), AmberAccent, () =>
             {
@@ -1183,6 +1275,235 @@ namespace KanoAyuWGMT.UI
                 NavigateTo(ScreenState.Racing);
             });
             MakeArcadeButton(root.transform, "TITLE  |  タイトルへ", new Vector2(0.31f, 0.08f), new Vector2(0.53f, 0.17f), CyanAccent, () => NavigateTo(ScreenState.Title));
+        }
+
+        // ------------------------------------------------------------------
+        // SCREEN 8: PRO TUNING / 3D DRESS-UP / TITLE COLLECTION
+        // ------------------------------------------------------------------
+        private void BuildCustomizeView()
+        {
+            GameObject root = MakePanel("CustomizeView");
+            SavePayload save = SaveDataManager.Data;
+            CarSpecEntry car = GameDataCatalog.GetCar(save.selectedCarId);
+            CarGarageCard card = SaveDataManager.GetOrCreateCarCard(car.id);
+            PlayStyleMode style = SaveDataManager.GetPlayStyle();
+            bool isPro = style == PlayStyleMode.Pro;
+
+            MakeText(root.transform, "TUNING & DRESS-UP GARAGE", 28, CyanAccent, TextAnchor.MiddleLeft, new Vector2(0.04f, 0.90f), new Vector2(0.50f, 0.97f), useNumFont: true);
+
+            string wpText = isPro ? $"所持: {save.wanganPoints} WP  |  【{save.activeTitle}】" : "BEGINNER MODE: 全パーツ無料 (0 WP)";
+            MakeText(root.transform, wpText, 16, AmberAccent, TextAnchor.MiddleRight, new Vector2(0.46f, 0.90f), new Vector2(0.81f, 0.97f));
+
+            string camLabel = _previewAngle == GaragePreviewAngle.RearQuarter ? "視点: リア ⇄" : "視点: フロント ⇄";
+            MakeArcadeButton(root.transform, camLabel, new Vector2(0.82f, 0.895f), new Vector2(0.96f, 0.965f), new Color(0.32f, 0.95f, 0.62f), () =>
+            {
+                PlayClick();
+                _previewAngle = _previewAngle == GaragePreviewAngle.FrontQuarter
+                    ? GaragePreviewAngle.RearQuarter
+                    : GaragePreviewAngle.FrontQuarter;
+                RaceDirector.Instance?.ShowGaragePreview(car.id, GameDataCatalog.ParseHexColor(save.selectedColorHex, Color.white), _previewAngle);
+                NavigateTo(ScreenState.Customize);
+            }, fontSize: 14);
+
+            // Tabs
+            string[] tabs = { "1. チューニング", "2. 外見カスタム", "3. 獲得称号" };
+            for (int t = 0; t < tabs.Length; t++)
+            {
+                int ti = t;
+                Color tabCol = _customTab == t ? AmberAccent : new Color(0.28f, 0.42f, 0.65f);
+                MakeArcadeButton(root.transform, tabs[t], new Vector2(0.04f + t * 0.165f, 0.815f), new Vector2(0.195f + t * 0.165f, 0.880f), tabCol, () =>
+                {
+                    PlayClick();
+                    _customTab = ti;
+                    _customToast = "";
+                    NavigateTo(ScreenState.Customize);
+                }, fontSize: 14);
+            }
+
+            SlantedCardGraphic left = MakeCard(root.transform, new Vector2(0.04f, 0.16f), new Vector2(0.53f, 0.80f), CardDark, CyanAccent);
+            MakeText(left.transform, $"{car.make} {car.name} [{car.code}]", 19, Color.white, TextAnchor.MiddleLeft, new Vector2(0.05f, 0.89f), new Vector2(0.95f, 0.97f));
+
+            if (_customTab == 0)
+            {
+                BuildTuneTab(left.transform, card, isPro);
+            }
+            else if (_customTab == 1)
+            {
+                BuildDressUpTab(left.transform, card, isPro);
+            }
+            else
+            {
+                BuildTitleTab(left.transform, save);
+            }
+
+            if (!string.IsNullOrEmpty(_customToast))
+            {
+                AddOutline(MakeText(root.transform, _customToast, 18, AmberAccent, TextAnchor.MiddleCenter, new Vector2(0.54f, 0.08f), new Vector2(0.96f, 0.15f)));
+            }
+
+            MakeArcadeButton(root.transform, "CAR SELECT  |  マシン選択", new Vector2(0.04f, 0.04f), new Vector2(0.28f, 0.12f), CyanAccent, () =>
+            {
+                PlayClick();
+                NavigateTo(ScreenState.CarCourseSelect);
+            }, fontSize: 15);
+
+            MakeArcadeButton(root.transform, "TITLE  |  タイトルへ", new Vector2(0.30f, 0.04f), new Vector2(0.53f, 0.12f), new Color(0.55f, 0.65f, 0.8f), () =>
+            {
+                PlayClick();
+                NavigateTo(ScreenState.Title);
+            }, fontSize: 15);
+        }
+
+        private void BuildTuneTab(Transform parent, CarGarageCard card, bool isPro)
+        {
+            string pBar = MakeStepBar(card.powerStep);
+            string hBar = MakeStepBar(card.handlingStep);
+            MakeText(parent, $"PRO出力: {card.GetProHorsepower()} PS  /  最大 840 PS   (STEP {card.TotalSteps}/20)", 18, AmberAccent, TextAnchor.MiddleLeft, new Vector2(0.05f, 0.77f), new Vector2(0.95f, 0.87f));
+
+            MakeText(parent, $"POWER     {card.powerStep,2}/10\n{pBar}", 20, RedAccent, TextAnchor.MiddleLeft, new Vector2(0.05f, 0.56f), new Vector2(0.65f, 0.74f));
+            MakeArcadeButton(parent, card.powerStep >= 10 ? "MAX" : $"+1 ({WmmtProgressionSystem.TuneStepCostWp} WP)", new Vector2(0.66f, 0.58f), new Vector2(0.95f, 0.71f), RedAccent, () =>
+            {
+                UpgradeTuneStat(card, TuneStatKind.Power);
+            }, fontSize: 14);
+
+            MakeText(parent, $"HANDLING  {card.handlingStep,2}/10\n{hBar}", 20, CyanAccent, TextAnchor.MiddleLeft, new Vector2(0.05f, 0.34f), new Vector2(0.65f, 0.52f));
+            MakeArcadeButton(parent, card.handlingStep >= 10 ? "MAX" : $"+1 ({WmmtProgressionSystem.TuneStepCostWp} WP)", new Vector2(0.66f, 0.36f), new Vector2(0.95f, 0.49f), CyanAccent, () =>
+            {
+                UpgradeTuneStat(card, TuneStatKind.Handling);
+            }, fontSize: 14);
+
+            string hint = isPro
+                ? "ストーリー勝利ごとに自動でパワー／ハンドリングが成長！\nアーケードで貯めた WP でも即ステップアップできるよ！\n軽自動車も全車一律 300 PS スタートだから安心♪"
+                : "※現在はビギナーモード中です（マシン選択で600PS/840PSを自由選択可）\nプロモードへ切り替えると 300PS → 840PS の育成が適用されます。";
+            MakeText(parent, hint, 13, new Color(0.86f, 0.93f, 1.0f), TextAnchor.UpperLeft, new Vector2(0.05f, 0.08f), new Vector2(0.95f, 0.30f));
+        }
+
+        private void BuildDressUpTab(Transform parent, CarGarageCard card, bool isPro)
+        {
+            DressUpSlot[] slots =
+            {
+                DressUpSlot.AeroKit,
+                DressUpSlot.Wing,
+                DressUpSlot.Hood,
+                DressUpSlot.WheelColor,
+                DressUpSlot.Underglow
+            };
+            string[] names = { "エアロキット", "リアウイング", "ボンネット", "ホイール色", "ネオン管" };
+
+            for (int i = 0; i < slots.Length; i++)
+            {
+                DressUpSlot slot = slots[i];
+                float yTop = 0.86f - i * 0.165f;
+                int curVal = card.GetSlotValue(slot);
+                string curLbl = WmmtProgressionSystem.GetSlotLabel(slot, curVal);
+                bool unlocked = !isPro || card.IsSlotUnlocked(slot, curVal);
+                int cost = WmmtProgressionSystem.GetSlotCost(slot, curVal);
+                string status = unlocked ? "装着中" : $"{cost} WP";
+                Color accent = unlocked ? CyanAccent : AmberAccent;
+
+                MakeText(parent, $"{names[i]}", 14, AmberAccent, TextAnchor.MiddleLeft, new Vector2(0.05f, yTop - 0.055f), new Vector2(0.42f, yTop));
+                MakeText(parent, $"{curLbl} [{status}]", 15, Color.white, TextAnchor.MiddleLeft, new Vector2(0.05f, yTop - 0.135f), new Vector2(0.68f, yTop - 0.05f));
+
+                MakeArcadeButton(parent, "◀", new Vector2(0.70f, yTop - 0.13f), new Vector2(0.81f, yTop - 0.02f), accent, () =>
+                {
+                    CycleDressUp(card, slot, -1, isPro);
+                }, fontSize: 16);
+                MakeArcadeButton(parent, "▶", new Vector2(0.83f, yTop - 0.13f), new Vector2(0.94f, yTop - 0.02f), accent, () =>
+                {
+                    CycleDressUp(card, slot, 1, isPro);
+                }, fontSize: 16);
+            }
+        }
+
+        private void BuildTitleTab(Transform parent, SavePayload save)
+        {
+            MakeText(parent, $"現在の称号: 【{save.activeTitle}】   (勝:{save.totalWins} / 敗:{save.totalLosses} / 連勝:{save.winStreak})", 15, AmberAccent, TextAnchor.MiddleLeft, new Vector2(0.05f, 0.77f), new Vector2(0.95f, 0.87f));
+
+            List<string> titles = save.unlockedTitles;
+            int maxShow = Mathf.Min(titles.Count, 12);
+            for (int i = 0; i < maxShow; i++)
+            {
+                string t = titles[i];
+                int col = i % 2;
+                int row = i / 2;
+                float x0 = 0.05f + col * 0.46f;
+                float yTop = 0.74f - row * 0.112f;
+                bool active = t == save.activeTitle;
+                MakeArcadeButton(parent, $"{(active ? "★ " : "")}【{t}】", new Vector2(x0, yTop - 0.095f), new Vector2(x0 + 0.44f, yTop), active ? AmberAccent : CyanAccent, () =>
+                {
+                    PlayClick();
+                    save.activeTitle = t;
+                    SaveDataManager.Save();
+                    _customToast = $"称号を【{t}】に変更したよ！";
+                    NavigateTo(ScreenState.Customize);
+                }, fontSize: 13);
+            }
+        }
+
+        private void UpgradeTuneStat(CarGarageCard card, TuneStatKind stat)
+        {
+            PlayClick();
+            int cur = stat == TuneStatKind.Power ? card.powerStep : card.handlingStep;
+            if (cur >= 10)
+            {
+                _customToast = "すでに MAX だよ！";
+                NavigateTo(ScreenState.Customize);
+                return;
+            }
+
+            if (!SaveDataManager.TrySpendPoints(WmmtProgressionSystem.TuneStepCostWp))
+            {
+                _customToast = $"WP がたりないよ！（必要: {WmmtProgressionSystem.TuneStepCostWp} WP）";
+                NavigateTo(ScreenState.Customize);
+                return;
+            }
+
+            if (stat == TuneStatKind.Power) card.powerStep++;
+            else card.handlingStep++;
+
+            SaveDataManager.Data.storyStepTunePs = card.GetProHorsepower();
+            SaveDataManager.Save();
+            _customToast = $"STEP UP! 現在 {card.GetProHorsepower()} PS！";
+            NavigateTo(ScreenState.Customize);
+        }
+
+        private void CycleDressUp(CarGarageCard card, DressUpSlot slot, int delta, bool isPro)
+        {
+            PlayClick();
+            int count = WmmtProgressionSystem.GetSlotCount(slot);
+            int curVal = card.GetSlotValue(slot);
+            int nextVal = (curVal + delta + count) % count;
+
+            if (isPro && !card.IsSlotUnlocked(slot, nextVal))
+            {
+                int cost = WmmtProgressionSystem.GetSlotCost(slot, nextVal);
+                if (!SaveDataManager.TrySpendPoints(cost))
+                {
+                    _customToast = $"{WmmtProgressionSystem.GetSlotLabel(slot, nextVal)} は購入に {cost} WP 必要だよ！（試着中）";
+                    CarGarageCard previewCopy = JsonUtility.FromJson<CarGarageCard>(JsonUtility.ToJson(card));
+                    previewCopy.SetSlotValue(slot, nextVal);
+                    RaceDirector.Instance?.PreviewGarageDressUp(previewCopy, GameDataCatalog.ParseHexColor(SaveDataManager.Data.selectedColorHex, Color.white), _previewAngle);
+                    return;
+                }
+
+                card.UnlockSlot(slot, nextVal);
+                _customToast = $"{WmmtProgressionSystem.GetSlotLabel(slot, nextVal)} を購入＆装着！(-{cost} WP)";
+            }
+            else
+            {
+                _customToast = $"{WmmtProgressionSystem.GetSlotLabel(slot, nextVal)} を装着！";
+            }
+
+            card.SetSlotValue(slot, nextVal);
+            SaveDataManager.Save();
+            RaceDirector.Instance?.ShowGaragePreview(card.carId, GameDataCatalog.ParseHexColor(SaveDataManager.Data.selectedColorHex, Color.white), _previewAngle);
+            NavigateTo(ScreenState.Customize);
+        }
+
+        private static string MakeStepBar(int value)
+        {
+            int v = Mathf.Clamp(value, 0, 10);
+            return new string('■', v) + new string('□', 10 - v);
         }
 
         // ------------------------------------------------------------------

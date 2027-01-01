@@ -570,9 +570,9 @@ def build_traffic_sedan() -> None:
                     f.material_index = mat_i
                     f.smooth = True
 
-    _bev_box((0.0, 0.0, 0.52), (1.78, 4.52, 0.54), 0, bev=0.08)
-    _bev_box((0.0, -1.44, 0.78), (1.70, 1.42, 0.22), 0, rot=(0.07, 0.0, 0.0), bev=0.055)
-    _bev_box((0.0, 1.54, 0.82), (1.70, 1.18, 0.24), 0, rot=(-0.03, 0.0, 0.0), bev=0.055)
+    _bev_box((0.0, 0.0, 0.56), (1.76, 4.46, 0.50), 0, bev=0.075)
+    _bev_box((0.0, -1.44, 0.78), (1.68, 1.40, 0.22), 0, rot=(0.08, 0.0, 0.0), bev=0.055)
+    _bev_box((0.0, 1.54, 0.82), (1.68, 1.16, 0.24), 0, rot=(-0.03, 0.0, 0.0), bev=0.055)
     # Tapered glass greenhouse (sloped windshield + sloped rear window)
     g_ret = bmesh.ops.create_cube(bm, size=1.0, matrix=Matrix.Translation((0.0, 0.14, 1.12)) @ Matrix.Diagonal((1.44, 2.24, 0.52, 1.0)))
     for v in g_ret["verts"]:

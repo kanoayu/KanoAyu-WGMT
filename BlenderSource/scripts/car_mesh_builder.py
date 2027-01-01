@@ -118,6 +118,11 @@ def _build_materials(bp: Dict[str, Any]) -> Dict[str, bpy.types.Material]:
             metallic=bp.get("metallic", 0.58), roughness=bp.get("roughness", 0.16),
             coat=1.0, coat_rough=0.04,
         ),
+        "hood_primary": _make_mat(
+            "Mat_HoodPrimary", bp["primary"],
+            metallic=bp.get("metallic", 0.58), roughness=bp.get("roughness", 0.16),
+            coat=1.0, coat_rough=0.04,
+        ),
         "secondary": _make_mat(
             "Mat_BodySecondary", bp["secondary"],
             metallic=0.45 if bp.get("two_tone") in ("gtr_stripes", "dtm_stripe") else 0.18,
@@ -454,7 +459,7 @@ def _sample_stations(bp: Dict[str, Any], y_front: float, y_rear: float) -> List[
         if d_fa < 1.0:
             arch_bulge = max(arch_bulge, flare * (0.5 + 0.5 * math.cos(d_fa * math.pi)))
         if d_ra < 1.0:
-            arch_bulge = max(arch_bulge, flare * 1.32 * (0.5 + 0.5 * math.cos(d_ra * math.pi)))
+            arch_bulge = max(arch_bulge, flare * 1.45 * (0.5 + 0.5 * math.cos(d_ra * math.pi)))
 
         door_sc = 0.0
         if f_axle + wr * 1.05 < y < r_axle - wr * 1.05:
@@ -491,16 +496,33 @@ def _sample_stations(bp: Dict[str, Any], y_front: float, y_rear: float) -> List[
             arch_cut = max(arch_cut, math.sqrt(max(0.0, 1.0 - ang * ang)) * (wr * 1.62))
 
         z_bot = gc
-        if y < y_front + 0.16:
-            z_bot += 0.04 * (1.0 - (y - y_front) / 0.16)
-        elif y > y_rear - 0.18:
-            z_bot += 0.055 * ((y - (y_rear - 0.18)) / 0.18)
+        z_sill = gc + 0.015
+        if y < y_front + 0.18:
+            tn_bot = 1.0 - (y - y_front) / 0.18
+            z_bot += 0.055 * tn_bot
+            z_sill += 0.085 * tn_bot
+        elif y > r_axle + wr * 0.72:
+            # v6: Realistic rear departure angle kick-up so the bottom ~45% of rear tires
+            # is clearly visible from the chase camera (no hovercraft / drooping skirt!).
+            tr_bot = min(1.0, (y - (r_axle + wr * 0.72)) / max(0.08, y_rear - (r_axle + wr * 0.72)))
+            tr_s = tr_bot ** 0.85
+            if is_exotic:
+                z_bot_target = max(gc + 0.16, wr * 0.90)
+                z_sill_target = max(gc + 0.22, wr * 1.05)
+            elif is_ladybug or sil == "kei_fastback":
+                z_bot_target = max(gc + 0.10, wr * 0.86)
+                z_sill_target = max(gc + 0.14, wr * 0.96)
+            else:
+                z_bot_target = max(gc + 0.14, wr * 0.82)
+                z_sill_target = max(gc + 0.19, wr * 0.96)
+            z_bot = gc + (z_bot_target - gc) * tr_s
+            z_sill = (gc + 0.015) + (z_sill_target - (gc + 0.015)) * tr_s
 
         if y < cab_f:
             t = (y - y_front) / max(0.05, cab_f - y_front)
             if is_notch or is_wagon:
-                # 3-box sedans/coupes rise immediately behind lamps into a flat muscular bonnet
-                z_belt = nose + (belt - nose) * (t ** 0.36)
+                # v6: Sporty sloped bonnet instead of vertical wall nose (t**0.36)
+                z_belt = nose + (belt - nose) * (t ** bp.get("hood_rise", 0.62))
             elif is_wedge80:
                 z_belt = nose + (belt - nose) * (t ** 0.85)
             elif is_ladybug:
@@ -539,7 +561,7 @@ def _sample_stations(bp: Dict[str, Any], y_front: float, y_rear: float) -> List[
         if abs(y - r_axle) < wr * 1.38 and (is_exotic or arch in ("curvy_gt_90s", "open_roadster")):
             z_belt += (0.058 if is_exotic else 0.038) * (0.5 + 0.5 * math.cos(abs(y - r_axle) / (wr * 1.38) * math.pi))
 
-        cab_w_ratio = 0.64 if is_exotic else (0.86 if is_ladybug else (0.78 if is_wagon else (0.76 if is_notch else 0.72)))
+        cab_w_ratio = 0.60 if is_exotic else (0.82 if is_ladybug else (0.76 if is_wagon else (0.73 if is_notch else 0.70)))
 
         in_window = 0.0
         if y < cab_f:
@@ -583,16 +605,19 @@ def _sample_stations(bp: Dict[str, Any], y_front: float, y_rear: float) -> List[
 
         hood_crown = 0.018 * math.sin(min(1.0, (y - y_front) / max(0.1, cab_f - y_front)) * math.pi) if (y < cab_f and not is_exotic and not is_wedge80) else 0.0
 
+        z_bump_top = max(z_sill + 0.05, min(z_belt - 0.10, (tail - 0.22 if y > r_axle else nose - 0.10)))
         stations.append({
             "y": y,
             "w_low": w + arch_bulge * 0.62,
             "w_rocker": w + arch_bulge * 0.88,
             "w_mid": w + arch_bulge,
-            "w_shoulder": w * 0.96 + arch_bulge * 0.72,
-            "w_belt": w * 0.92 + arch_bulge * 0.45,
+            "w_shoulder": w * 0.96 + arch_bulge * 0.76,
+            "w_belt": w * 0.92 + arch_bulge * 0.48,
             "w_top": top_w,
             "z_bot": z_bot,
+            "z_sill": max(z_bot + 0.015, z_sill),
             "z_arch": max(z_bot, min(z_belt - 0.14, arch_cut)),
+            "z_bump_top": z_bump_top,
             "z_mid": max(z_bot + 0.14, min(z_belt - 0.07, max(arch_cut + 0.025, z_belt * 0.54 + z_bot * 0.46))),
             "z_belt": z_belt,
             "z_top": max(z_belt + 0.010, z_top),
@@ -622,12 +647,14 @@ def _build_subsurf_body(bp: Dict[str, Any], mats_list: List[bpy.types.Material],
     black_canopy = two_tone in ("black_canopy", "carbon_roof")
 
     rings: List[List[bmesh.types.BMVert]] = []
-    # 16-vertex contoured cross-section (CCW from rear looking forward):
+    # v6 18-vertex contoured cross-section (sleek 6% pillars, wide 88% glass, 3D bumper shelf!)
     for st in stations:
         y = st["y"]
         z_bot = st["z_bot"]
-        z_arch = st["z_arch"]
+        z_sill = st["z_sill"]
+        z_arch = max(st["z_arch"], z_sill) if y > bp["cabin_rear"] else st["z_arch"]
         z_mid = st["z_mid"]
+        z_bump_top = st["z_bump_top"]
         z_belt = st["z_belt"]
         z_top = st["z_top"]
         fp = st.get("fender_peak", 0.0)
@@ -636,53 +663,59 @@ def _build_subsurf_body(bp: Dict[str, Any], mats_list: List[bpy.types.Material],
             z_ctop = bp["belt_height"] - 0.28
             z_top = bp["belt_height"] - 0.04
 
-        glass_inset = 0.012 * st["in_window"]
+        glass_inset = 0.010 * st["in_window"]
         w_glass = max(0.30, st["w_top"] - glass_inset)
-        w_roof_paint = max(0.32, st["w_top"] - 0.008)
+        w_roof_paint = max(0.32, st["w_top"] - 0.006)
         in_roof = bp["cabin_roof_front"] - 0.02 <= y <= bp["cabin_roof_rear"] + 0.02 and not is_open
         crown_w = w_roof_paint if in_roof else w_glass
 
-        z_crown_side = z_top + (z_ctop - z_top) * 0.58
+        z_crown_side = z_top + (z_ctop - z_top) * 0.56
+        z_lower_edge = max(z_sill, z_arch)
+        z_shelf = max(z_lower_edge + 0.04, min(z_belt - 0.08, z_bump_top))
+        z_upper_mid = z_shelf * 0.42 + z_belt * 0.58
 
         pts = [
             Vector((0.0, y, z_bot)),
-            Vector((-st["w_low"] * 0.90, y, max(z_bot + 0.015, z_arch))),
-            Vector((-st["w_rocker"] * 0.98, y, max(z_arch + 0.025, z_mid * 0.62 + z_arch * 0.38))),
-            Vector((-st["w_mid"], y, z_mid)),
-            Vector((-st["w_shoulder"], y, z_mid * 0.42 + z_belt * 0.58)),
+            Vector((-st["w_low"] * 0.92, y, z_lower_edge)),
+            Vector((-st["w_rocker"] * 0.98, y, min(z_shelf - 0.01, max(z_lower_edge + 0.02, z_mid * 0.55 + z_lower_edge * 0.45)))),
+            Vector((-st["w_mid"], y, z_shelf)),
+            Vector((-st["w_shoulder"], y, z_upper_mid)),
             Vector((-st["w_belt"], y, z_belt)),
             Vector((-w_glass, y, z_top)),
-            Vector((-crown_w * 0.72, y, z_crown_side)),
+            Vector((-crown_w * 0.88, y, z_crown_side)),
+            Vector((-crown_w * 0.44, y, z_ctop - 0.004)),
             Vector((0.0, y, z_ctop)),
-            Vector((crown_w * 0.72, y, z_crown_side)),
+            Vector((crown_w * 0.44, y, z_ctop - 0.004)),
+            Vector((crown_w * 0.88, y, z_crown_side)),
             Vector((w_glass, y, z_top)),
             Vector((st["w_belt"], y, z_belt)),
-            Vector((st["w_shoulder"], y, z_mid * 0.42 + z_belt * 0.58)),
-            Vector((st["w_mid"], y, z_mid)),
-            Vector((st["w_rocker"] * 0.98, y, max(z_arch + 0.025, z_mid * 0.62 + z_arch * 0.38))),
-            Vector((st["w_low"] * 0.90, y, max(z_bot + 0.015, z_arch))),
+            Vector((st["w_shoulder"], y, z_upper_mid)),
+            Vector((st["w_mid"], y, z_shelf)),
+            Vector((st["w_rocker"] * 0.98, y, min(z_shelf - 0.01, max(z_lower_edge + 0.02, z_mid * 0.55 + z_lower_edge * 0.45)))),
+            Vector((st["w_low"] * 0.92, y, z_lower_edge)),
         ]
         rings.append([bm.verts.new(p) for p in pts])
 
-    # Apply gentle plan-view nose/tail corner sweep & 3D bumper shelf step
+    # Apply gentle plan-view nose/tail corner sweep & crisp 3D protruding bumper shelf step
     for i, st in enumerate(stations):
         y = st["y"]
         w_ref = max(0.35, st["w_mid"])
+        z_shelf_ref = st["z_bump_top"]
         for j, v in enumerate(rings[i]):
             x_norm = min(1.0, abs(v.co.x) / w_ref)
-            if y < y_front + 0.44:
-                tn = max(0.0, 1.0 - (y - y_front) / 0.44)
-                sweep_amt = 0.045 if (is_notch or is_wagon or is_origami) else (0.145 if is_exotic else (0.115 if is_ladybug else 0.095))
+            if y < y_front + 0.40:
+                tn = max(0.0, 1.0 - (y - y_front) / 0.40)
+                sweep_amt = 0.045 if (is_notch or is_wagon or is_origami) else (0.140 if is_exotic else (0.115 if is_ladybug else 0.090))
                 dy_sweep = sweep_amt * tn * (x_norm ** 1.85)
-                b_amt = 0.020 if is_origami else (0.036 if (is_notch or is_wagon) else (0.018 if is_ladybug else 0.028))
-                dy_bump = -b_amt * (tn ** 1.15) if v.co.z < bp["nose_height"] * 0.86 else 0.0
+                b_amt = 0.025 if is_origami else (0.042 if (is_notch or is_wagon) else (0.022 if is_ladybug else 0.036))
+                dy_bump = -b_amt * (tn ** 1.05) if j in (0, 1, 2, 3, 15, 16, 17) else 0.0
                 v.co.y += dy_sweep + dy_bump
-            elif y > y_rear - 0.42:
-                tr = max(0.0, 1.0 - (y_rear - y) / 0.42)
-                sweep_r = 0.035 if (is_notch or is_origami) else (0.105 if is_exotic else (0.100 if is_ladybug else 0.070))
+            elif y > y_rear - 0.36:
+                tr = max(0.0, 1.0 - (y_rear - y) / 0.36)
+                sweep_r = 0.035 if (is_notch or is_origami) else (0.098 if is_exotic else (0.095 if is_ladybug else 0.068))
                 dy_sweep = -sweep_r * tr * (x_norm ** 1.85)
-                b_amt_r = 0.032 if (is_notch or is_wagon) else (0.018 if is_ladybug else 0.024)
-                dy_bump = b_amt_r * (tr ** 1.15) if v.co.z < bp["tail_height"] * 0.72 else 0.0
+                b_amt_r = 0.048 if (is_notch or is_wagon or two_tone == "panda_lower") else (0.024 if is_ladybug else 0.042)
+                dy_bump = b_amt_r * (tr ** 1.05) if (j in (0, 1, 2, 3, 15, 16, 17) and v.co.z <= z_shelf_ref + 0.02) else 0.0
                 v.co.y += dy_sweep + dy_bump
 
     n_ring = len(rings[0])
@@ -700,64 +733,65 @@ def _build_subsurf_body(bp: Dict[str, Any], mats_list: List[bpy.types.Material],
                 continue
             f.smooth = not is_origami
 
-            is_under = j in (0, 15)
-            is_lower_flank = j in (1, 2, 13, 14)
-            is_side_win = j in (5, 10)
-            is_pillar_rail = j in (6, 9)
-            is_center_glass = j in (7, 8)
-            is_top_any = j in (6, 7, 8, 9)
+            is_under = j in (0, 17)
+            is_lower_flank = j in (1, 2, 15, 16)
+            is_side_win = j in (5, 12)
+            is_pillar_rail = j in (6, 11)
+            is_center_glass = j in (7, 8, 9, 10)
+            is_top_any = j in (6, 7, 8, 9, 10, 11)
 
-            c_pillar_cut = 0.14 if is_wagon else 0.22
+            c_pillar_cut = 0.14 if is_wagon else 0.20
             if is_under:
                 f.material_index = mat_idx["trim"]
             elif two_tone in ("panda_lower", "boxer_lower") and is_lower_flank:
                 f.material_index = mat_idx["secondary"]
-            elif is_side_win and bp["cabin_front"] + 0.10 <= y_mid <= bp["cabin_rear"] - c_pillar_cut and not is_open:
+            elif two_tone == "panda_lower" and (y_mid > y_rear - 0.30 or y_mid < y_front + 0.30) and j in (0, 1, 2, 3, 14, 15, 16, 17):
+                f.material_index = mat_idx["secondary"]
+            elif is_side_win and bp["cabin_front"] + 0.08 <= y_mid <= bp["cabin_rear"] - c_pillar_cut and not is_open:
                 f.material_index = mat_idx["glass"]
             elif is_center_glass and bp["cabin_front"] + 0.04 <= y_mid <= bp["cabin_roof_front"] + 0.02:
-                # Windshield glass framed by REAL body-colored A-pillars (j=6, 9)!
+                # Wide 88% windshield framed by crisp body-colored A-pillars (j=6, 11)!
                 f.material_index = mat_idx["glass"]
             elif is_pillar_rail and bp["cabin_front"] + 0.04 <= y_mid <= bp["cabin_rear"] - 0.04:
                 f.material_index = mat_idx["interior"] if is_open and bp["cabin_roof_front"] <= y_mid <= bp["cabin_roof_rear"] else pillar_mat
-            elif is_center_glass and bp["cabin_roof_rear"] - 0.02 <= y_mid <= bp["cabin_rear"] - 0.06:
+            elif is_center_glass and bp["cabin_roof_rear"] - 0.02 <= y_mid <= bp["cabin_rear"] - 0.04:
                 if is_open:
                     f.material_index = mat_idx["interior"]
                 else:
-                    # Transparent rear hatch/engine deck glass so mid-engine V8/V12 bay gleams through!
+                    # Wide 88% rear window / mid-engine glass!
                     f.material_index = mat_idx["glass"]
             elif is_top_any and bp["cabin_roof_front"] <= y_mid <= bp["cabin_roof_rear"]:
                 f.material_index = mat_idx["interior"] if is_open else roof_mat
             elif two_tone == "ladybug_roof" and bp["cabin_roof_front"] - 0.04 <= y_mid <= bp["cabin_roof_rear"] + 0.06 and is_top_any:
                 f.material_index = mat_idx["secondary"]
+            elif is_center_glass and y_front + 0.08 <= y_mid <= bp["cabin_front"] - 0.04:
+                # Dedicated Mat_HoodPrimary slot for custom carbon/vented hoods!
+                f.material_index = mat_idx["hood_primary"]
             else:
                 f.material_index = mat_idx["primary"]
 
-    # Rounded front nose & rear bumper caps (crisper on notchbacks/origami)
+    # Crisp front nose & rear bumper caps (NO balloon z-pinch!)
     f_cap = bm.faces.new(rings[0][::-1])
-    f_cap.material_index = mat_idx["trim"] if bp.get("satin_bumpers") else mat_idx["primary"]
+    f_cap.material_index = mat_idx["secondary"] if two_tone == "panda_lower" else (mat_idx["trim"] if bp.get("satin_bumpers") else mat_idx["primary"])
     f_cap.smooth = not is_origami
     f_ext = bmesh.ops.extrude_face_region(bm, geom=[f_cap])
     f_verts = [g for g in f_ext["geom"] if isinstance(g, bmesh.types.BMVert)]
     for v in f_verts:
-        v.co.y -= 0.022 if (is_notch or is_origami) else 0.042
-        v.co.x *= 0.94 if (is_notch or is_origami) else 0.88
-        if not (is_notch or is_origami):
-            v.co.z = v.co.z * 0.92 + (bp["nose_height"] * 0.5) * 0.08
+        v.co.y -= 0.016 if (is_notch or is_origami) else 0.024
+        v.co.x *= 0.96 if (is_notch or is_origami) else 0.93
     _assign(bm, [g for g in f_ext["geom"] if isinstance(g, bmesh.types.BMFace)], f_cap.material_index)
 
     r_cap = bm.faces.new(rings[-1])
-    r_cap.material_index = mat_idx["trim"] if bp.get("satin_bumpers") else mat_idx["primary"]
+    r_cap.material_index = mat_idx["secondary"] if two_tone == "panda_lower" else (mat_idx["trim"] if bp.get("satin_bumpers") else mat_idx["primary"])
     r_cap.smooth = not is_origami
     r_ext = bmesh.ops.extrude_face_region(bm, geom=[r_cap])
     r_verts = [g for g in r_ext["geom"] if isinstance(g, bmesh.types.BMVert)]
     for v in r_verts:
-        v.co.y += 0.020 if (is_notch or is_origami) else 0.036
-        v.co.x *= 0.95 if (is_notch or is_origami) else 0.90
-        if not (is_notch or is_origami):
-            v.co.z = v.co.z * 0.94 + (bp["tail_height"] * 0.5) * 0.06
+        v.co.y += 0.015 if (is_notch or is_origami) else 0.022
+        v.co.x *= 0.965 if (is_notch or is_origami) else 0.94
     _assign(bm, [g for g in r_ext["geom"] if isinstance(g, bmesh.types.BMFace)], r_cap.material_index)
 
-    # Build selective longitudinal crease map so rounded fenders, doors & roofs stay silky smooth!
+    # Selective longitudinal creases including crisp horizontal bumper shelf edge (j=3, 15)!
     lon_edge_j = {}
     for i in range(len(rings) - 1):
         r0, r1 = rings[i], rings[i + 1]
@@ -772,14 +806,17 @@ def _build_subsurf_body(bp: Dict[str, Any], mats_list: List[bpy.types.Material],
 
         if e in lon_edge_j:
             j = lon_edge_j[e]
-            if j in (2, 14):
+            if j in (2, 16):
                 e[crease_layer] = 0.72
-            elif j in (5, 11):
-                e[crease_layer] = 0.86 if (is_notch or is_wagon or sharp_wedge) else (0.38 if is_ladybug else 0.62)
-            elif j in (6, 10):
-                e[crease_layer] = 0.70 if (is_notch or is_wagon or sharp_wedge) else (0.24 if is_ladybug else 0.48)
-            elif j in (4, 12) and (is_notch or is_wagon or sharp_wedge):
-                e[crease_layer] = 0.64 if (is_notch or sharp_wedge) else 0.36
+            elif j in (3, 15):
+                # Crisp bumper shelf step
+                e[crease_layer] = 0.84 if (ym > y_rear - 0.36 or ym < y_front + 0.40) else 0.42
+            elif j in (5, 13):
+                e[crease_layer] = 0.86 if (is_notch or is_wagon or sharp_wedge) else (0.38 if is_ladybug else 0.64)
+            elif j in (6, 12):
+                e[crease_layer] = 0.74 if (is_notch or is_wagon or sharp_wedge) else (0.28 if is_ladybug else 0.52)
+            elif j in (4, 14) and (is_notch or is_wagon or sharp_wedge):
+                e[crease_layer] = 0.62 if (is_notch or sharp_wedge) else 0.36
             else:
                 e[crease_layer] = 0.0
 
@@ -787,7 +824,7 @@ def _build_subsurf_body(bp: Dict[str, Any], mats_list: List[bpy.types.Material],
             e[crease_layer] = max(e[crease_layer], 0.86)
 
         if any(f.material_index == mat_idx["glass"] for f in e.link_faces) and any(f.material_index != mat_idx["glass"] for f in e.link_faces):
-            e[crease_layer] = max(e[crease_layer], 0.90)
+            e[crease_layer] = max(e[crease_layer], 0.92)
 
         if two_tone in ("panda_lower", "boxer_lower") and any(f.material_index == mat_idx["secondary"] for f in e.link_faces) and any(f.material_index == mat_idx["primary"] for f in e.link_faces):
             e[crease_layer] = max(e[crease_layer], 0.94)
@@ -1325,16 +1362,17 @@ def _add_front_details(
                 ly, yaw = _ray_front(shell, lx, lz, y_front)
                 _add_recessed_lamp(bm, (lx, ly - 0.014, lz), (0.095, 0.048, 0.095), mat_idx, "headlight", round_lamp=True, yaw=yaw)
     elif style == "bugeye_chrome":
-        # Classic Subaru 360: split chrome bumperettes + rounded chrome headlamp pods + lower vent smile
-        by, _ = _ray_front(shell, 0.0, gc + 0.155, y_front)
-        _add_box(bm, (0.0, by - 0.008, gc + 0.155), (0.34, 0.036, 0.068), mat_idx["grille"], bevel=0.010, box_uv=True)
+        # v6 Classic Subaru 360: split chrome bumperettes + fender-embedded round headlamps
+        by, _ = _ray_front(shell, 0.0, gc + 0.16, y_front)
+        _add_box(bm, (0.0, by - 0.008, gc + 0.16), (0.34, 0.036, 0.064), mat_idx["grille"], bevel=0.010, box_uv=True)
         for sx in (-1.0, 1.0):
-            _add_box(bm, (sx * hw * 0.62, by - 0.044, gc + 0.155), (hw * 0.54, 0.052, 0.062), mat_idx["chrome"], bevel=0.018)
-            _add_box(bm, (sx * 0.25, by - 0.058, gc + 0.165), (0.042, 0.054, 0.105), mat_idx["chrome"], bevel=0.012)
-            lx, lz = sx * hw * 0.56, nh + 0.018
-            ly, yaw = _ray_front(shell, lx, lz, y_front)
-            _add_cyl(bm, (lx, ly - 0.006, lz), 0.108, 0.108, 0.095, mat_idx["chrome"], segments=20, axis="Y")
-            _add_recessed_lamp(bm, (lx, ly - 0.032, lz), (0.168, 0.055, 0.168), mat_idx, "headlight", round_lamp=True, yaw=yaw)
+            _add_box(bm, (sx * hw * 0.62, by - 0.040, gc + 0.16), (hw * 0.54, 0.050, 0.058), mat_idx["chrome"], bevel=0.018)
+            _add_box(bm, (sx * 0.25, by - 0.054, gc + 0.17), (0.042, 0.050, 0.098), mat_idx["chrome"], bevel=0.012)
+            lx, ly_f = sx * hw * 0.60, y_front + 0.16
+            lz_top, _ = _ray_top(shell, lx, ly_f, nh + 0.06)
+            lz = max(nh - 0.01, lz_top - 0.03)
+            _add_cyl(bm, (lx, ly_f - 0.015, lz), 0.092, 0.092, 0.068, mat_idx["chrome"], segments=20, axis="Y")
+            _add_recessed_lamp(bm, (lx, ly_f - 0.038, lz), (0.142, 0.044, 0.142), mat_idx, "headlight", round_lamp=True)
     elif style == "retro_round2":
         # Full-width dark recessed bezel housing twin round headlamps (Rex K-21)
         ry, _ = _ray_front(shell, 0.0, nh - 0.09, y_front)
@@ -1427,12 +1465,17 @@ def _add_rear_details(
     gc = bp["ground_clearance"]
     style = bp["rear_style"]
 
-    # Subtle flush rear diffuser tucked cleanly UNDER the swept rear bumper (no protruding step bar!)
+    # v6: Sleek rear diffuser tucked flush inside the kicked-up departure angle (never blocks rear tires!)
     if bp["silhouette"] not in ("micro_beetle", "kei_fastback"):
-        dy, _ = _ray_rear(shell, 0.0, gc + 0.14, y_rear)
-        _add_box(bm, (0.0, dy - 0.12, gc + 0.07), (bp["width"] * 0.72, 0.18, 0.12), mat_idx["trim"], bevel=0.012)
-        for fx in (-0.36, -0.22, -0.08, 0.08, 0.22, 0.36):
-            _add_box(bm, (fx * hw, dy - 0.06, gc + 0.06), (0.020, 0.10, 0.09), mat_idx["trim"], bevel=0.004)
+        z_diff = max(gc + 0.14, wr * 0.80)
+        dy, _ = _ray_rear(shell, 0.0, z_diff + 0.04, y_rear)
+        _add_box(bm, (0.0, dy - 0.11, z_diff + 0.02), (bp["width"] * 0.64, 0.16, 0.085), mat_idx["trim"], bevel=0.010)
+        for fx in (-0.32, -0.19, -0.06, 0.06, 0.19, 0.32):
+            _add_box(bm, (fx * hw, dy - 0.05, z_diff + 0.01), (0.018, 0.09, 0.072), mat_idx["trim"], bevel=0.004)
+    if bp.get("two_tone") == "panda_lower":
+        # Flush matte-black panda rear bumper trim band (matches body width cleanly)
+        by_r, _ = _ray_rear(shell, 0.0, max(gc + 0.28, wr * 0.96), y_rear)
+        _add_box(bm, (0.0, by_r + 0.008, th - 0.26), (bp["width"] * 0.84, 0.045, 0.11), mat_idx["secondary"], bevel=0.012)
 
     # Recessed Multi-Element Taillights (outward +Y so bright red cores are clearly visible!)
     if style == "sedan_90s":
@@ -1466,14 +1509,24 @@ def _add_rear_details(
             lx, lz = sx * hw * 0.62, th - 0.12
             ly, yaw = _ray_rear(shell, lx, lz, y_rear)
             _seg_lamp(bm, (lx, ly + 0.008, lz), (hw * 0.30, 0.045, 0.085), mat_idx, yaw=yaw, is_rear=True)
+    elif style == "gt86_rear":
+        for sx in (-1.0, 1.0):
+            lx, lz = sx * hw * 0.62, th - 0.12
+            ly, yaw = _ray_rear(shell, lx, lz, y_rear)
+            _add_box(bm, (lx, ly + 0.006, lz), (hw * 0.34, 0.044, 0.10), mat_idx["trim"], rot_xyz=(0.0, 0.0, yaw), bevel=0.010)
+            _add_ring_taillight(bm, (lx + sx * 0.04, ly + 0.014, lz), 0.108, mat_idx, yaw=yaw)
+            _add_box(bm, (lx - sx * 0.08, ly + 0.018, lz), (0.085, 0.024, 0.048), mat_idx["chrome"], rot_xyz=(0.0, 0.0, yaw), bevel=0.006)
+        # Signature GN-6 center inverted-triangle rear fog lamp
+        fy_t, _ = _ray_rear(shell, 0.0, max(gc + 0.26, wr * 0.88), y_rear)
+        _add_box(bm, (0.0, fy_t + 0.016, max(gc + 0.26, wr * 0.88)), (0.12, 0.032, 0.075), mat_idx["brakelight"], bevel=0.008)
     elif style == "fd_capsule":
-        ty, _ = _ray_rear(shell, 0.0, th - 0.12, y_rear)
-        _add_box(bm, (0.0, ty - 0.010, th - 0.12), (hw * 0.78, 0.036, 0.095), mat_idx["trim"], bevel=0.012)
+        ty, _ = _ray_rear(shell, 0.0, th - 0.11, y_rear)
+        _add_box(bm, (0.0, ty - 0.004, th - 0.11), (bp["width"] * 0.86, 0.042, 0.120), mat_idx["trim"], bevel=0.014)
         for sx in (-1.0, 1.0):
             for ox in (0.48, 0.70):
-                lx, lz = sx * hw * ox, th - 0.12
+                lx, lz = sx * hw * ox, th - 0.11
                 ly, yaw = _ray_rear(shell, lx, lz, y_rear)
-                _add_ring_taillight(bm, (lx, ly + 0.012, lz), 0.118, mat_idx, yaw=yaw)
+                _add_ring_taillight(bm, (lx, ly + 0.016, lz), 0.118, mat_idx, yaw=yaw)
     elif style == "nd_roundblade":
         for sx in (-1.0, 1.0):
             lx, lz = sx * hw * 0.62, th - 0.12
@@ -1511,8 +1564,8 @@ def _add_rear_details(
             ly, yaw = _ray_rear(shell, lx, lz, y_rear)
             _add_ring_taillight(bm, (lx, ly + 0.012, lz), 0.162, mat_idx, yaw=yaw)
         if style == "laf_round2_rain":
-            ry, _ = _ray_rear(shell, 0.0, gc + 0.19, y_rear)
-            _add_box(bm, (0.0, ry + 0.012, gc + 0.19), (0.075, 0.04, 0.10), mat_idx["brakelight"])
+            ry, _ = _ray_rear(shell, 0.0, max(gc + 0.20, wr * 0.90), y_rear)
+            _add_box(bm, (0.0, ry + 0.008, max(gc + 0.20, wr * 0.90)), (0.055, 0.028, 0.068), mat_idx["brakelight"])
     elif style == "f80_slit_led":
         ty, _ = _ray_rear(shell, 0.0, th - 0.10, y_rear)
         _add_box(bm, (0.0, ty + 0.004, th - 0.10), (bp["width"] * 0.84, 0.048, 0.082), mat_idx["trim"], bevel=0.01)
@@ -1542,10 +1595,11 @@ def _add_rear_details(
             _add_box(bm, (sx * hw * 0.40, ly + 0.018, lz), (0.085, 0.038, 0.062), mat_idx["turn"], rot_xyz=(0.0, 0.0, yaw), bevel=0.008)
 
     # Rear JDM License Plate recess pocket, lamp bar & un-mirrored plate proud of rear bumper
-    py_r, _ = _ray_rear(shell, 0.0, gc + 0.38, y_rear)
-    _add_box(bm, (0.0, py_r + 0.016, gc + 0.38), (0.58, 0.036, 0.24), mat_idx["trim"], bevel=0.014)
-    _add_box(bm, (0.0, py_r + 0.036, gc + 0.49), (0.28, 0.016, 0.018), mat_idx["headlight"], bevel=0.004)
-    _add_plate_quad(bm, (0.0, py_r + 0.048, gc + 0.375), 0.35, 0.175, mat_idx["plate"], facing="rear")
+    z_plate = max(gc + 0.36, wr * 1.18) if bp["silhouette"] not in ("micro_beetle", "kei_fastback") else max(gc + 0.24, wr * 1.12)
+    py_r, _ = _ray_rear(shell, 0.0, z_plate, y_rear)
+    _add_box(bm, (0.0, py_r + 0.016, z_plate), (0.56, 0.036, 0.23), mat_idx["trim"], bevel=0.014)
+    _add_box(bm, (0.0, py_r + 0.036, z_plate + 0.105), (0.28, 0.016, 0.018), mat_idx["headlight"], bevel=0.004)
+    _add_plate_quad(bm, (0.0, py_r + 0.048, z_plate - 0.005), 0.35, 0.175, mat_idx["plate"], facing="rear")
 
     # Rear trunk parody manufacturer emblem badge & chrome garnish bar
     ey_r, _ = _ray_rear(shell, 0.0, th - 0.03, y_rear)
@@ -1556,7 +1610,7 @@ def _add_rear_details(
     # v3: muffler + pipe run inward through the bumper, then tips proud
     # of it, so every tip visibly intersects the rear face.
     ex = bp.get("exhaust_style", "single_cannon")
-    ez = gc + 0.095
+    ez = max(gc + 0.14, wr * 0.84)
     if ex == "side_exit_race":
         for sx in (-1.0, 1.0):
             _add_box(bm, (sx * hw * 0.55, r_axle + wr * 0.5, gc + 0.09), (0.24, 0.16, 0.11), mat_idx["trim"], bevel=0.02)
@@ -1565,6 +1619,8 @@ def _add_rear_details(
         return
     if ex == "triple_center":
         tips = (-0.095, 0.0, 0.095)
+    elif ex == "single_center_oval":
+        tips = (0.0,)
     elif ex in ("quad_ti", "quad_dual", "quad_dtm"):
         tips = (-0.54, -0.43, 0.43, 0.54)
     elif ex == "quad_m":
@@ -1575,8 +1631,11 @@ def _add_rear_details(
         tips = (hw * 0.45, hw * 0.56)
     elif ex == "twin_left":
         tips = (-hw * 0.56, -hw * 0.45)
+    elif bp.get("id", "").startswith("nissan_skyline"):
+        # Authentic left-exit GT-R cannon exhaust!
+        tips = (-hw * 0.52,)
     else:
-        tips = (hw * 0.55,)
+        tips = (hw * 0.52,)
     for ox in tips:
         _add_cyl(bm, (ox, y_rear - 0.20, ez), 0.030, 0.030, 0.42, mat_idx["chrome"], segments=14, axis="Y")
         _add_cyl(bm, (ox, y_rear - 0.08, ez), 0.052 if len(tips) == 1 else 0.044, 0.052 if len(tips) == 1 else 0.044, 0.14, mat_idx["trim"], segments=16, axis="Y")
@@ -1600,13 +1659,13 @@ def _add_aero_and_livery(
     z_hood, _ = _ray_top(shell, 0.0, y_hood, z_hood_fb)
 
     if scoop in ("wide_subaru", "rally_vents"):
-        _add_box(bm, (0.0, y_hood, z_hood + 0.026), (0.54, 0.40, 0.082), mat_idx["primary"], bevel=0.024)
+        _add_box(bm, (0.0, y_hood, z_hood + 0.026), (0.54, 0.40, 0.082), mat_idx["hood_primary"], bevel=0.024)
         _add_box(bm, (0.0, y_hood - 0.18, z_hood + 0.030), (0.42, 0.08, 0.045), mat_idx["grille"], box_uv=True)
     elif scoop == "fc_offset":
         zh_l, _ = _ray_top(shell, -0.18, y_hood, z_hood_fb)
-        _add_box(bm, (-0.18, y_hood, zh_l + 0.022), (0.34, 0.36, 0.064), mat_idx["primary"], bevel=0.02)
+        _add_box(bm, (-0.18, y_hood, zh_l + 0.022), (0.34, 0.36, 0.064), mat_idx["hood_primary"], bevel=0.02)
     elif scoop == "power_dome":
-        _add_box(bm, (0.0, y_hood + 0.04, z_hood + 0.022), (0.48, 0.66, 0.056), mat_idx["primary"], bevel=0.026)
+        _add_box(bm, (0.0, y_hood + 0.04, z_hood + 0.022), (0.48, 0.66, 0.056), mat_idx["hood_primary"], bevel=0.026)
     elif scoop in ("twin_naca", "center_naca", "f80_sduct", "f50_nostrils", "gtr_louvers"):
         _add_box(bm, (0.0, y_hood - 0.04, z_hood + 0.012), (0.50, 0.32, 0.028), mat_idx["grille"], bevel=0.008, box_uv=True)
 
@@ -1660,10 +1719,21 @@ def _add_aero_and_livery(
             _add_box(bm, (ix + sx * 0.004, iy, iz), (0.03, 0.34, 0.24), mat_idx["grille"], bevel=0.01, box_uv=True)
             _add_box(bm, (ix + sx * 0.004, iy, iz + 0.09), (0.034, 0.30, 0.03), mat_idx["trim"], bevel=0.006)
 
-    # Airfoil Rear Wing
+    # Airfoil rear wing is now exported as separate 'FactoryWing' child object for dress-up customization!
+
+
+def _build_factory_wing_obj(
+    bp: Dict[str, Any],
+    mats_list: List[bpy.types.Material],
+    mat_idx: Dict[str, int],
+    y_rear: float,
+) -> bpy.types.Object | None:
     ws = bp.get("wing_style", "none")
     if ws == "none":
-        return
+        return None
+    bm = bmesh.new()
+    hw = bp["width"] * 0.5
+    th = bp["tail_height"]
     w = bp["width"]
     wy = y_rear - 0.18
     if ws in ("sti_tall", "r34_twinblade", "dtm_high", "gt_race_tower", "f40_integral", "f50_hoop", "a80_hoop"):
@@ -1688,6 +1758,16 @@ def _add_aero_and_livery(
     else:
         h = 0.068 if ws == "ducktail" else 0.042
         _add_box(bm, (0.0, y_rear - 0.10, th + h * 0.5), (w * 0.85, 0.15, h), mat_idx["primary"], rot_xyz=(-0.35, 0.0, 0.0), bevel=0.012)
+
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    mesh = bpy.data.meshes.new(f"{bp['id']}_FactoryWing_Mesh")
+    bm.to_mesh(mesh)
+    bm.free()
+    for m in mats_list:
+        mesh.materials.append(m)
+    obj = bpy.data.objects.new("FactoryWing", mesh)
+    bpy.context.collection.objects.link(obj)
+    return obj
 
 
 def _create_wheel_and_caliper(
@@ -1801,7 +1881,7 @@ def build_single_car(bp: Dict[str, Any]) -> None:
     _clear_scene()
     mats_dict = _build_materials(bp)
     mat_order = [
-        "primary", "secondary", "trim", "grille", "chrome", "glass", "interior", "engine_bay",
+        "primary", "hood_primary", "secondary", "trim", "grille", "chrome", "glass", "interior", "engine_bay",
         "lens", "headlight", "taillight", "brakelight", "turn", "plate",
         "tire", "rim", "disc", "caliper", "valvecover",
     ]
@@ -1816,7 +1896,7 @@ def build_single_car(bp: Dict[str, Any]) -> None:
     f_axle = y_front + bp["front_overhang"]
     r_axle = f_axle + bp["wheelbase"]
     wr, ww = bp["wheel_radius"], bp["wheel_width"]
-    track_half = bp["width"] * 0.5 - ww * 0.24 + bp.get("fender_flare", 0.045) * 0.38
+    track_half = bp["width"] * 0.5 + bp.get("fender_flare", 0.045) * 0.52 - ww * 0.46
 
     body_shell = _build_subsurf_body(bp, mats_list, mat_idx, y_front, y_rear)
     bpy.context.view_layer.update()
@@ -1830,13 +1910,17 @@ def build_single_car(bp: Dict[str, Any]) -> None:
     det_obj = bpy.data.objects.new("BodyDetails", det_mesh)
     bpy.context.collection.objects.link(det_obj)
 
-    # Join crisp hardware onto Body so Unity receives clean single Body + 4 Wheels + 4 Calipers
+    # Join crisp hardware onto Body so Unity receives Body + separate FactoryWing + 4 Wheels + 4 Calipers
     bpy.ops.object.select_all(action="DESELECT")
     body_shell.select_set(True)
     det_obj.select_set(True)
     bpy.context.view_layer.objects.active = body_shell
     bpy.ops.object.join()
     body_shell.parent = root
+
+    wing_obj = _build_factory_wing_obj(bp, mats_list, mat_idx, y_rear)
+    if wing_obj is not None:
+        wing_obj.parent = root
 
     for suffix, pos, side_sign in [
         ("FL", Vector((track_half, f_axle, wr)), 1.0),

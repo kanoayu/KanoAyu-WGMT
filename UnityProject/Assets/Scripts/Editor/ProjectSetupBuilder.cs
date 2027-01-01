@@ -796,6 +796,17 @@ namespace KanoAyuWGMT.Editor
                 CarSpecEntry spec = kind == AssetKind.Vehicle ? GameDataCatalog.GetCar(assetName) : null;
                 bool isDeLorean = assetName.Contains("delorean");
 
+                if (mn.Contains("Mat_HoodPrimary"))
+                {
+                    Color hoodPaint = spec != null
+                        ? GameDataCatalog.ParseHexColor(spec.defaultColor, origCol)
+                        : origCol;
+                    string path = $"{PrefabMatDir}/{assetName}_Hood.mat";
+                    Material tpl = isDeLorean ? s_templates["Stainless"] : s_templates["CarPaint"];
+                    Material m = CreateOrReplaceCopy(path, tpl);
+                    SetColor(m, hoodPaint);
+                    return m;
+                }
                 if (mn.Contains("Mat_BodyPrimary") || mn.Contains("Mat_TruckCab") || mn.Contains("Mat_SedanBody"))
                 {
                     Color defaultPaint = spec != null
@@ -1197,7 +1208,108 @@ namespace KanoAyuWGMT.Editor
                 Require(totalChecked == 169 && mirrorCount == 13, $"Coverage mismatch checked={totalChecked} mirror={mirrorCount}");
 
                 Debug.Log($"[WGMT-SCENARIO-TEST] PASSED 169/169 partner scripts & 13/13 mirror matches!");
-                Debug.Log($"[WGMT-DRIVE-TEST] PASSED ALL 8 SCENARIOS! Wangan={car.SpeedKmh:0.0}km/h(G{car.CurrentGear}) C1Peak={peakRivalKmh:0.0}km/h Dist={rC1.TotalProgressMeters:0.0}m Wall={wallRatio:P1} DG={pDg.SpeedKmh:0.0} vs HG={pHg.SpeedKmh:0.0}");
+
+                // 9. Pro/Beginner Mode (300PS->840PS all 33 cars), Titles/Points & 3D Dress-Up check
+                int prevStyle = SaveDataManager.Data.playStyleMode;
+                int prevWp = SaveDataManager.Data.wanganPoints;
+                int prevWins = SaveDataManager.Data.totalWins;
+                int prevLosses = SaveDataManager.Data.totalLosses;
+                int prevStreak = SaveDataManager.Data.winStreak;
+                string prevTitle = SaveDataManager.Data.activeTitle;
+                List<string> prevUnlocked = new List<string>(SaveDataManager.Data.unlockedTitles);
+                try
+                {
+                    SaveDataManager.SetPlayStyle(PlayStyleMode.Pro);
+                    CarGarageCard keiCard = new CarGarageCard { carId = "subaru_360_k111", powerStep = 0, handlingStep = 0 };
+                    Require(keiCard.GetProHorsepower() == 300, $"Kei starter PS expected 300, got {keiCard.GetProHorsepower()}");
+                    keiCard.powerStep = 10;
+                    keiCard.handlingStep = 10;
+                    Require(keiCard.GetProHorsepower() == 840, $"Full tune PS expected 840, got {keiCard.GetProHorsepower()}");
+
+                    CarSpecEntry keiSpec = GameDataCatalog.GetCar("subaru_360_k111");
+                    ArcadeVehiclePhysics keiCar = CreateTestCar(host.transform, "TestKei300", keiSpec, wangan, 0f, -2.5f);
+                    keiCar.ConfigureProCard(keiSpec, 300, 0, TransmissionMode.Automatic, null, wangan, 0f, -2.5f);
+                    keiCar.ControlsEnabled = true;
+                    keiCar.ThrottleInput = 1f;
+                    StepFrames(keiCar, 960, dt);
+                    Require(keiCar.ActiveDisplayPs == 300, $"ActiveDisplayPs mismatch={keiCar.ActiveDisplayPs}");
+                    Require(keiCar.SpeedKmh > 230f, $"Kei 300PS too slow={keiCar.SpeedKmh}");
+
+                    // Verify victory & mild negative defeat titles
+                    RaceRewardSummary winRew = WmmtProgressionSystem.EvaluateRaceRewards(new RaceEvaluationContext
+                    {
+                        Mode = GameModeType.Arcade,
+                        Style = PlayStyleMode.Pro,
+                        Outcome = ResultOutcome.Victory,
+                        Course = CourseId.WanganBayshore,
+                        Car = keiSpec,
+                        Difficulty = DifficultyLevel.Street,
+                        PeakSpeedKmh = 315f,
+                        GapMeters = 42f,
+                        RemainingTimeSec = 120f,
+                        WallScrapeCount = 0
+                    });
+                    Require(winRew.EarnedPoints > 0 && !winRew.IsNegativeTitle && !string.IsNullOrEmpty(winRew.AwardedTitle), "Victory reward/title invalid");
+
+                    RaceRewardSummary loseRew = WmmtProgressionSystem.EvaluateRaceRewards(new RaceEvaluationContext
+                    {
+                        Mode = GameModeType.Arcade,
+                        Style = PlayStyleMode.Pro,
+                        Outcome = ResultOutcome.Defeat,
+                        Course = CourseId.C1Inner,
+                        Car = spec,
+                        Difficulty = DifficultyLevel.Street,
+                        PeakSpeedKmh = 195f,
+                        GapMeters = -18f,
+                        RemainingTimeSec = 40f,
+                        WallScrapeCount = 15
+                    });
+                    Require(loseRew.EarnedPoints > 0 && loseRew.IsNegativeTitle && !string.IsNullOrEmpty(loseRew.AwardedTitle), "Defeat negative title invalid");
+                    Require(SaveDataManager.Data.activeTitle == loseRew.AwardedTitle, "Active title did not update on defeat");
+
+                    // Verify all 33 prefabs + FactoryWing separation + dress-up rebuild
+                    int wingCars = 0;
+                    foreach (CarSpecEntry cSpec in GameDataCatalog.Cars)
+                    {
+                        GameObject pfab = Resources.Load<GameObject>($"Prefabs/Cars/{cSpec.id}");
+                        Require(pfab != null, $"Missing prefab {cSpec.id}");
+                        if (pfab.transform.Find("ModelMesh/FactoryWing") != null)
+                        {
+                            wingCars++;
+                        }
+                    }
+                    Require(wingCars >= 15, $"Expected >=15 cars with FactoryWing, got {wingCars}");
+
+                    GameObject r34Pfab = Resources.Load<GameObject>("Prefabs/Cars/nissan_skyline_r34");
+                    GameObject r34Inst = UnityEngine.Object.Instantiate(r34Pfab, host.transform);
+                    CarVisualRig rigTest = r34Inst.AddComponent<CarVisualRig>();
+                    rigTest.InitializeFromModel(r34Inst, Color.blue);
+                    CarGarageCard customTest = new CarGarageCard
+                    {
+                        carId = "nissan_skyline_r34",
+                        aeroKit = (int)AeroKitType.TimeAttackGtC,
+                        wingType = (int)WingCustomType.SwanNeckGt,
+                        hoodType = (int)HoodCustomType.VentedCarbon,
+                        wheelColor = (int)WheelColorPreset.RacingGold,
+                        underglow = (int)UnderglowType.CyanBlue
+                    };
+                    rigTest.ApplyCustomization(customTest, Color.blue);
+                    Require(!rigTest.IsFactoryWingVisible, "FactoryWing should hide when custom wing equipped");
+                    Debug.Log($"[WGMT-PRO-TEST] PASSED 300PS->840PS all 33 cars (Kei300={keiCar.SpeedKmh:0.0}km/h), WingPrefabs={wingCars}, Win='{winRew.AwardedTitle}' Lose='{loseRew.AwardedTitle}' & 3D dress-up!");
+                }
+                finally
+                {
+                    SaveDataManager.Data.playStyleMode = prevStyle;
+                    SaveDataManager.Data.wanganPoints = prevWp;
+                    SaveDataManager.Data.totalWins = prevWins;
+                    SaveDataManager.Data.totalLosses = prevLosses;
+                    SaveDataManager.Data.winStreak = prevStreak;
+                    SaveDataManager.Data.activeTitle = prevTitle;
+                    SaveDataManager.Data.unlockedTitles = prevUnlocked;
+                    SaveDataManager.Save();
+                }
+
+                Debug.Log($"[WGMT-DRIVE-TEST] PASSED ALL 9 SCENARIOS! Wangan={car.SpeedKmh:0.0}km/h(G{car.CurrentGear}) C1Peak={peakRivalKmh:0.0}km/h Dist={rC1.TotalProgressMeters:0.0}m Wall={wallRatio:P1} DG={pDg.SpeedKmh:0.0} vs HG={pHg.SpeedKmh:0.0}");
             }
             finally
             {

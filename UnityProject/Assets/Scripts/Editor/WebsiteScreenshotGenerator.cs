@@ -173,6 +173,36 @@ namespace KanoAyuWGMT.Editor
             SetField(ui, "_optionsTab", 1);
             ui.NavigateTo(ScreenState.Options);
             SaveComposited(mainCam, uiCam, ui, rt3d, rtBlack, rtWhite, "08_Options_Character_And_MetalAPI.png");
+
+            // 12. Pro Mode Tuning & 3D Dress-Up Garage (Rear 3/4 view showing custom GT wing, diffuser & neons!)
+            save.selectedCarId = "nissan_skyline_r34";
+            save.selectedColorHex = "#0C66D4";
+            save.playStyleMode = (int)PlayStyleMode.Pro;
+            save.wanganPoints = 1280;
+            save.activeTitle = "湾岸の蒼き閃光";
+            CarGarageCard r34Card = SaveDataManager.GetOrCreateCarCard("nissan_skyline_r34");
+            r34Card.powerStep = 6;
+            r34Card.handlingStep = 5;
+            r34Card.aeroKit = (int)AeroKitType.TimeAttackGtC;
+            r34Card.wingType = (int)WingCustomType.SwanNeckGt;
+            r34Card.hoodType = (int)HoodCustomType.VentedCarbon;
+            r34Card.wheelColor = (int)WheelColorPreset.RacingGold;
+            r34Card.underglow = (int)UnderglowType.CyanBlue;
+            SetField(ui, "_customTab", 1);
+            SetField(ui, "_previewAngle", GaragePreviewAngle.RearQuarter);
+            ui.NavigateTo(ScreenState.Customize);
+            race.ShowGaragePreview("nissan_skyline_r34", GameDataCatalog.ParseHexColor("#0C66D4", Color.blue), GaragePreviewAngle.RearQuarter);
+            PositionGarageCamera(mainCam, new Vector3(-2.6f, 1.52f, 5.2f), new Vector3(1.55f, 0.65f, 0f), 42f);
+            SaveComposited(mainCam, uiCam, ui, rt3d, rtBlack, rtWhite, "12_ProMode_Tuning_And_DressUp.png");
+            // Reset preview card back to stock so race shots show clean hero car
+            r34Card.aeroKit = 0;
+            r34Card.wingType = 0;
+            r34Card.hoodType = 0;
+            r34Card.wheelColor = 0;
+            r34Card.underglow = 0;
+            r34Card.powerStep = 10;
+            r34Card.handlingStep = 10;
+            SetField(ui, "_previewAngle", GaragePreviewAngle.FrontQuarter);
         }
 
         private static void CaptureRaceScreens(

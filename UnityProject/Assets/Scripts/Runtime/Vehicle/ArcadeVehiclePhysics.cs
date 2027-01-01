@@ -10,6 +10,10 @@ namespace KanoAyuWGMT.Vehicle
     {
         public CarSpecEntry Spec { get; private set; }
         public TuningTier Tier { get; private set; }
+        public int ActiveDisplayPs { get; private set; } = 300;
+        public int HandlingStep { get; private set; }
+        public int WallHitEvents { get; private set; }
+        public int TrafficHitEvents { get; private set; }
         public HandlingBalance Balance { get; private set; } = HandlingBalance.BalancedB;
         public TransmissionMode Transmission { get; private set; } = TransmissionMode.Automatic;
         public CarVisualRig VisualRig { get; private set; }
@@ -111,9 +115,50 @@ namespace KanoAyuWGMT.Vehicle
             _topSpeedMs = _baseTopSpeedMs;
 
             float ps = spec != null ? spec.GetDisplayPs(tier) : 450f;
+            ActiveDisplayPs = Mathf.RoundToInt(ps);
+            HandlingStep = tier == TuningTier.WanganMax840 ? 10 : (tier == TuningTier.Street600 ? 5 : 0);
+            WallHitEvents = 0;
+            TrafficHitEvents = 0;
             float weight = spec != null ? Mathf.Max(550f, spec.weightKg) : 1380f;
             float pwr = ps / weight;
             _accelRate = Mathf.Clamp(9.0f + pwr * 22.0f, 11.0f, 25.0f);
+
+            SetBalance(HandlingBalance.BalancedB);
+            PlaceOnSpline(startDistance, startLateral);
+        }
+
+        public void ConfigureProCard(
+            CarSpecEntry spec,
+            int proPs,
+            int handlingStep,
+            TransmissionMode transmission,
+            CarVisualRig visualRig,
+            HighwaySpline spline,
+            float startDistance,
+            float startLateral)
+        {
+            Spec = spec;
+            ActiveDisplayPs = Mathf.Clamp(proPs, 300, 840);
+            HandlingStep = Mathf.Clamp(handlingStep, 0, 10);
+            Tier = ActiveDisplayPs >= 750
+                ? TuningTier.WanganMax840
+                : (ActiveDisplayPs >= 520 ? TuningTier.Street600 : TuningTier.Stock);
+            Transmission = transmission;
+            VisualRig = visualRig;
+            _spline = spline;
+            WallHitEvents = 0;
+            TrafficHitEvents = 0;
+
+            RedlineRpm = spec != null ? spec.redlineRpm : 8000f;
+            float tPs = Mathf.Clamp01((ActiveDisplayPs - 300f) / 540f);
+            float maxFullKmh = spec != null ? Mathf.Max(330f, spec.topSpeedMaxKmh) : 345f;
+            float maxKmh = Mathf.Lerp(262f, maxFullKmh, Mathf.Pow(tPs, 0.85f));
+            _baseTopSpeedMs = maxKmh / 3.6f;
+            _topSpeedMs = _baseTopSpeedMs;
+
+            // Normalize extreme kei weight so 300PS starter battles feel fair and thrilling for ALL 33 cars
+            float effWeight = spec != null ? Mathf.Lerp(1340f, Mathf.Clamp(spec.weightKg, 920f, 1680f), 0.45f) : 1360f;
+            _accelRate = Mathf.Clamp(9.2f + (ActiveDisplayPs / effWeight) * 21.5f, 12.2f, 25.2f);
 
             SetBalance(HandlingBalance.BalancedB);
             PlaceOnSpline(startDistance, startLateral);
@@ -438,11 +483,13 @@ namespace KanoAyuWGMT.Vehicle
             float balGrip = Balance == HandlingBalance.HandlingHG
                 ? 0.09f
                 : (Balance == HandlingBalance.DangerousDG ? -0.07f : 0.0f);
-            steerRate *= balSteer;
+            float stepSteer = 1.0f + HandlingStep * 0.014f;
+            float stepGrip = HandlingStep * 0.010f;
+            steerRate *= balSteer * stepSteer;
 
             // Road curvature centrifugal pull balanced by arcade grip assist
             SplineSample sCurr = _spline.SampleAtDistance(SplineDistance);
-            float roadFollow = Mathf.Clamp((assist ? 0.60f : 0.44f) + balGrip, 0.28f, 0.85f);
+            float roadFollow = Mathf.Clamp((assist ? 0.60f : 0.44f) + balGrip + stepGrip, 0.28f, 0.88f);
             float curvPush = -sCurr.SignedCurvature * SpeedMs * (1.0f - roadFollow);
 
             YawOffsetDeg += (steerRate + curvPush) * dt;
@@ -487,6 +534,7 @@ namespace KanoAyuWGMT.Vehicle
                 if (_sparkThrottle <= 0f)
                 {
                     _sparkThrottle = 0.06f;
+                    WallHitEvents++;
                     Vector3 hitPos = sNext.Position + sNext.Right * (sign * (sNext.RoadWidth * 0.5f - 0.08f)) + sNext.Up * 0.55f;
                     VisualRig?.TriggerWallSparks(hitPos);
                 }
@@ -553,6 +601,7 @@ namespace KanoAyuWGMT.Vehicle
                     SpeedMs = Mathf.Max(c.SpeedMs * 0.95f, SpeedMs * 0.72f);
                     SpeedKmh = SpeedMs * 3.6f;
                     LateralOffset += pushSign * 3.8f * dt;
+                    TrafficHitEvents++;
                     EmitHitSparks(c.Transform.position);
                     continue;
                 }
@@ -561,6 +610,7 @@ namespace KanoAyuWGMT.Vehicle
                 LateralOffset = Mathf.MoveTowards(LateralOffset, targetLat, 6.5f * dt);
                 SpeedMs *= Mathf.Max(0.92f, 1.0f - 0.06f * dt);
                 SpeedKmh = SpeedMs * 3.6f;
+                TrafficHitEvents++;
                 EmitHitSparks(c.Transform.position);
             }
         }

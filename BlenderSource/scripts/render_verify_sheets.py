@@ -10,7 +10,7 @@ SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 if SCRIPT_DIR not in sys.path:
     sys.path.insert(0, SCRIPT_DIR)
 
-from car_blueprints import get_car_blueprint
+from car_blueprints import CAR_BLUEPRINTS, get_car_blueprint
 
 ROOT_DIR = os.path.abspath(os.path.join(SCRIPT_DIR, "..", ".."))
 CAR_BLEND_DIR = os.path.join(ROOT_DIR, "BlenderSource", "blend", "cars")
@@ -104,8 +104,20 @@ def main():
             bpy.ops.wm.open_mainfile(filepath=os.path.join(CAR_BLEND_DIR, f"{cid}.blend"))
             _setup_studio(rear=(sy > 0))
             _cam((dist * 0.68, sy * dist * 0.86, max(1.12, bp["height"] * 0.98)), (0.0, -sy * 0.08, bp["height"] * 0.42))
-            bpy.context.scene.render.filepath = os.path.join(RENDER_DIR, f"v5_{tag}_{cid}.png")
+            bpy.context.scene.render.filepath = os.path.join(RENDER_DIR, f"v6_{tag}_{cid}.png")
             bpy.ops.render.render(write_still=True)
+
+    # Render straight-behind chase-camera rear view for ALL 33 cars!
+    chase_dir = os.path.join(RENDER_DIR, "v6_chase_rear")
+    os.makedirs(chase_dir, exist_ok=True)
+    for bp in CAR_BLUEPRINTS:
+        cid = bp["id"]
+        dist = max(4.6, bp["length"] * 1.16)
+        bpy.ops.wm.open_mainfile(filepath=os.path.join(CAR_BLEND_DIR, f"{cid}.blend"))
+        _setup_studio(rear=True)
+        _cam((0.0, dist * 1.04, max(1.16, bp["height"] * 0.94)), (0.0, 0.0, bp["height"] * 0.46), lens=44.0)
+        bpy.context.scene.render.filepath = os.path.join(chase_dir, f"{cid}.png")
+        bpy.ops.render.render(write_still=True)
 
     # Render Odaiba landmarks check
     for name, loc, tgt in [

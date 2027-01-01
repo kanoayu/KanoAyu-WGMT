@@ -40,6 +40,9 @@ namespace KanoAyuWGMT.Race
         public float Sector2Time { get; private set; }
         public float Sector3Time { get; private set; }
         public ResultOutcome LastOutcome { get; private set; } = ResultOutcome.None;
+        public RaceRewardSummary LastRewardSummary { get; private set; }
+        public GaragePreviewAngle ActiveGarageAngle { get; private set; } = GaragePreviewAngle.FrontQuarter;
+        public float PeakSpeedKmh { get; private set; }
 
         public string ActiveCutInCharId { get; private set; }
         public string ActiveCutInText { get; private set; }
@@ -63,11 +66,12 @@ namespace KanoAyuWGMT.Race
             Instance = this;
         }
 
-        public void ShowGaragePreview(string carId, Color paintColor)
+        public void ShowGaragePreview(string carId, Color paintColor, GaragePreviewAngle angle = GaragePreviewAngle.FrontQuarter)
         {
             CleanupRaceObjects();
             Phase = RacePhase.Garage;
             ActiveMode = GameModeType.None;
+            ActiveGarageAngle = angle;
 
             if (_garageStage == null)
             {
@@ -83,11 +87,40 @@ namespace KanoAyuWGMT.Race
 
             CarSpecEntry spec = GameDataCatalog.GetCar(carId);
             ActivePlayerCarSpec = spec;
-            _garageCarObj = SpawnCarVisual(carId, paintColor, _garageStage.transform, Vector3.zero, Quaternion.identity);
+            Quaternion previewRot = angle == GaragePreviewAngle.RearQuarter
+                ? Quaternion.Euler(0f, 168f, 0f)
+                : Quaternion.identity;
+            _garageCarObj = SpawnCarVisual(carId, paintColor, _garageStage.transform, Vector3.zero, previewRot);
+
+            CarVisualRig rig = _garageCarObj != null ? _garageCarObj.GetComponent<CarVisualRig>() : null;
+            if (rig != null)
+            {
+                CarGarageCard card = SaveDataManager.GetOrCreateCarCard(carId);
+                rig.ApplyCustomization(card, paintColor);
+            }
 
             RaceCameraRig.Instance?.SetGarageTarget(_garageStage.transform);
             AudioDirector.Instance?.StopEngine();
             AudioDirector.Instance?.PlayBgm("BGM_Garage_Midnight");
+        }
+
+        public void PreviewGarageDressUp(CarGarageCard previewCard, Color paintColor, GaragePreviewAngle angle)
+        {
+            if (previewCard == null)
+            {
+                return;
+            }
+
+            if (_garageCarObj == null || ActivePlayerCarSpec == null || ActivePlayerCarSpec.id != previewCard.carId || ActiveGarageAngle != angle)
+            {
+                ShowGaragePreview(previewCard.carId, paintColor, angle);
+            }
+
+            CarVisualRig rig = _garageCarObj != null ? _garageCarObj.GetComponent<CarVisualRig>() : null;
+            if (rig != null)
+            {
+                rig.ApplyCustomization(previewCard, paintColor);
+            }
         }
 
         public void StartStoryRace(StoryEpisodeEntry episode)
@@ -99,9 +132,12 @@ namespace KanoAyuWGMT.Race
 
             SavePayload save = SaveDataManager.Data;
             ActiveStoryScript = episode.GetScriptForPartner(save.partnerCharId);
-            TuningTier tier = save.storyStepTunePs >= 750
-                ? TuningTier.WanganMax840
-                : (save.storyStepTunePs >= 520 ? TuningTier.Street600 : TuningTier.Stock);
+            PlayStyleMode style = SaveDataManager.GetPlayStyle();
+            CarGarageCard pCard = SaveDataManager.GetOrCreateCarCard(save.selectedCarId);
+            TuningTier tier = style == PlayStyleMode.Beginner
+                ? (TuningTier)Mathf.Max((int)TuningTier.Street600, save.selectedTuning)
+                : TuningTier.Stock;
+            int rivalProPs = WmmtProgressionSystem.GetProRivalPs(episode.episode);
 
             string rivalHex = episode.rivalColor;
             bool sameColorCar = save.selectedCarId == episode.rivalCarId
@@ -123,7 +159,10 @@ namespace KanoAyuWGMT.Race
                 episode.rivalCarId,
                 GameDataCatalog.ParseHexColor(rivalHex, Color.red),
                 (DifficultyLevel)Mathf.Clamp(episode.difficulty, 0, 2),
-                TrafficDensity.Normal
+                TrafficDensity.Normal,
+                style,
+                pCard,
+                rivalProPs
             );
         }
 
@@ -134,6 +173,11 @@ namespace KanoAyuWGMT.Race
             ActiveStoryScript = null;
             SavePayload save = SaveDataManager.Data;
             ActiveCourse = (CourseId)save.selectedCourse;
+            PlayStyleMode style = SaveDataManager.GetPlayStyle();
+            CarGarageCard pCard = SaveDataManager.GetOrCreateCarCard(save.selectedCarId);
+            DifficultyLevel diff = (DifficultyLevel)save.settings.difficulty;
+            int diffDelta = diff == DifficultyLevel.Legend ? 30 : (diff == DifficultyLevel.Rookie ? -20 : 0);
+            int rivalProPs = Mathf.Clamp(pCard.GetProHorsepower() + diffDelta, 300, 840);
 
             int rivalEp = UnityEngine.Random.Range(1, GameDataCatalog.Episodes.Count + 1);
             StoryEpisodeEntry ep = GameDataCatalog.GetEpisode(rivalEp);
@@ -147,8 +191,11 @@ namespace KanoAyuWGMT.Race
                 (TransmissionMode)save.selectedTransmission,
                 ep.rivalCarId,
                 GameDataCatalog.ParseHexColor(rivalHex, Color.red),
-                (DifficultyLevel)save.settings.difficulty,
-                (TrafficDensity)save.selectedTraffic
+                diff,
+                (TrafficDensity)save.selectedTraffic,
+                style,
+                pCard,
+                rivalProPs
             );
         }
 
@@ -160,6 +207,8 @@ namespace KanoAyuWGMT.Race
             ActiveRivalChar = null;
             SavePayload save = SaveDataManager.Data;
             ActiveCourse = (CourseId)save.selectedCourse;
+            PlayStyleMode style = SaveDataManager.GetPlayStyle();
+            CarGarageCard pCard = SaveDataManager.GetOrCreateCarCard(save.selectedCarId);
 
             LaunchRace(
                 save.selectedCarId,
@@ -169,7 +218,10 @@ namespace KanoAyuWGMT.Race
                 null,
                 Color.white,
                 DifficultyLevel.Street,
-                TrafficDensity.Off
+                TrafficDensity.Off,
+                style,
+                pCard,
+                300
             );
         }
 
@@ -191,10 +243,10 @@ namespace KanoAyuWGMT.Race
             ActiveCutInIsMirrorRival = isMirrorRival;
         }
 
-        public void ReturnToGarage()
+        public void ReturnToGarage(GaragePreviewAngle angle = GaragePreviewAngle.FrontQuarter)
         {
             SavePayload save = SaveDataManager.Data;
-            ShowGaragePreview(save.selectedCarId, GameDataCatalog.ParseHexColor(save.selectedColorHex, Color.white));
+            ShowGaragePreview(save.selectedCarId, GameDataCatalog.ParseHexColor(save.selectedColorHex, Color.white), angle);
         }
 
         private void LaunchRace(
@@ -205,7 +257,10 @@ namespace KanoAyuWGMT.Race
             string rivalCarId,
             Color rivalColor,
             DifficultyLevel diff,
-            TrafficDensity traffic)
+            TrafficDensity traffic,
+            PlayStyleMode style,
+            CarGarageCard playerCard,
+            int rivalProPs)
         {
             CleanupRaceObjects();
             if (_garageStage != null)
@@ -225,7 +280,9 @@ namespace KanoAyuWGMT.Race
             ActiveBalance = (HandlingBalance)Mathf.Clamp(SaveDataManager.Data.selectedBalance, 0, 2);
             float rollKmh = ActiveCourse == CourseId.WanganBayshore ? 124f : 108f;
 
-            PlayerVehicle = SpawnPhysicsCar(ActivePlayerCarSpec, playerColor, tier, trans, spline, 20f, -2.4f, "PlayerCar");
+            int pPs = style == PlayStyleMode.Pro && playerCard != null ? playerCard.GetProHorsepower() : 0;
+            int pHand = style == PlayStyleMode.Pro && playerCard != null ? playerCard.handlingStep : 0;
+            PlayerVehicle = SpawnPhysicsCar(ActivePlayerCarSpec, playerColor, tier, trans, spline, 20f, -2.4f, "PlayerCar", style, pPs, pHand, playerCard);
             PlayerVehicle.SetBalance(ActiveBalance);
             ZeroInputs(PlayerVehicle);
             PlayerVehicle.StartRolling(rollKmh, 3);
@@ -233,7 +290,8 @@ namespace KanoAyuWGMT.Race
             if (!string.IsNullOrEmpty(rivalCarId))
             {
                 ActiveRivalCarSpec = GameDataCatalog.GetCar(rivalCarId);
-                RivalVehicle = SpawnPhysicsCar(ActiveRivalCarSpec, rivalColor, tier, TransmissionMode.Automatic, spline, 29f, 2.4f, "RivalCar");
+                int rHand = Mathf.Clamp((rivalProPs - 300) / 54, 0, 10);
+                RivalVehicle = SpawnPhysicsCar(ActiveRivalCarSpec, rivalColor, tier, TransmissionMode.Automatic, spline, 29f, 2.4f, "RivalCar", style, rivalProPs, rHand, null);
                 ZeroInputs(RivalVehicle);
                 RivalVehicle.StartRolling(rollKmh, 3);
                 RivalAIDriver ai = RivalVehicle.gameObject.AddComponent<RivalAIDriver>();
@@ -254,6 +312,7 @@ namespace KanoAyuWGMT.Race
             CountdownTimer = 3.2f;
             _lastCountdownInt = 4;
             ElapsedTime = 0f;
+            PeakSpeedKmh = 0f;
             Sector1Time = 0f;
             Sector2Time = 0f;
             Sector3Time = 0f;
@@ -263,6 +322,7 @@ namespace KanoAyuWGMT.Race
             TimeExtendToastTimer = 0f;
             GapMeters = 0f;
             LastOutcome = ResultOutcome.None;
+            LastRewardSummary = null;
             _triggered300CutIn = false;
             _triggeredOvertakeCutIn = false;
             _triggeredRivalMidCutIn = false;
@@ -442,6 +502,11 @@ namespace KanoAyuWGMT.Race
                 return;
             }
 
+            if (PlayerVehicle != null && PlayerVehicle.SpeedKmh > PeakSpeedKmh)
+            {
+                PeakSpeedKmh = PlayerVehicle.SpeedKmh;
+            }
+
             if (!_triggered300CutIn && PlayerVehicle.SpeedKmh >= 300f)
             {
                 _triggered300CutIn = true;
@@ -499,6 +564,7 @@ namespace KanoAyuWGMT.Race
             ZeroInputs(PlayerVehicle);
             ZeroInputs(RivalVehicle);
 
+            PlayStyleMode style = SaveDataManager.GetPlayStyle();
             if (ActiveMode == GameModeType.TimeAttack)
             {
                 TimeAttackRecord rec = new TimeAttackRecord
@@ -518,11 +584,29 @@ namespace KanoAyuWGMT.Race
                 bool won = RemainingTimeSec > 0f && (RivalVehicle == null || GapMeters >= 0f);
                 LastOutcome = won ? ResultOutcome.Victory : ResultOutcome.Defeat;
 
-                if (won && ActiveMode == GameModeType.Story && ActiveEpisode != null)
+                if (won && ActiveMode == GameModeType.Story && ActiveEpisode != null && style == PlayStyleMode.Beginner)
                 {
                     SaveDataManager.RecordStoryClear(ActiveEpisode.episode);
                 }
             }
+
+            RaceEvaluationContext evalCtx = new RaceEvaluationContext
+            {
+                Mode = ActiveMode,
+                Style = style,
+                Outcome = LastOutcome,
+                Course = ActiveCourse,
+                Car = ActivePlayerCarSpec,
+                Difficulty = ActiveEpisode != null ? (DifficultyLevel)Mathf.Clamp(ActiveEpisode.difficulty, 0, 2) : (DifficultyLevel)SaveDataManager.Data.settings.difficulty,
+                PeakSpeedKmh = PeakSpeedKmh,
+                GapMeters = GapMeters,
+                RemainingTimeSec = RemainingTimeSec,
+                WallScrapeCount = PlayerVehicle != null ? PlayerVehicle.WallHitEvents : 0,
+                TrafficHitCount = PlayerVehicle != null ? PlayerVehicle.TrafficHitEvents : 0,
+                StoryEpisode = ActiveEpisode != null ? ActiveEpisode.episode : 0,
+                WinStreak = SaveDataManager.Data.winStreak
+            };
+            LastRewardSummary = WmmtProgressionSystem.EvaluateRaceRewards(evalCtx);
 
             OnRaceFinished?.Invoke(LastOutcome);
         }
@@ -535,7 +619,11 @@ namespace KanoAyuWGMT.Race
             HighwaySpline spline,
             float dist,
             float lat,
-            string objName)
+            string objName,
+            PlayStyleMode style,
+            int proPs,
+            int handlingStep,
+            CarGarageCard dressCard)
         {
             GameObject go = new GameObject(objName);
             go.transform.SetParent(_vehiclesRoot.transform, false);
@@ -543,8 +631,21 @@ namespace KanoAyuWGMT.Race
             GameObject visual = SpawnCarVisual(spec.id, color, go.transform, Vector3.zero, Quaternion.identity);
             rig.InitializeFromModel(visual, color);
 
+            if (dressCard != null)
+            {
+                rig.ApplyCustomization(dressCard, color);
+            }
+
             ArcadeVehiclePhysics phys = go.AddComponent<ArcadeVehiclePhysics>();
-            phys.Configure(spec, tier, trans, rig, spline, dist, lat);
+            if (style == PlayStyleMode.Pro && proPs > 0)
+            {
+                phys.ConfigureProCard(spec, proPs, handlingStep, trans, rig, spline, dist, lat);
+            }
+            else
+            {
+                phys.Configure(spec, tier, trans, rig, spline, dist, lat);
+            }
+
             return phys;
         }
 

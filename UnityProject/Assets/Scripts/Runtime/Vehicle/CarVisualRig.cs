@@ -7,14 +7,23 @@ namespace KanoAyuWGMT.Vehicle
     public class CarVisualRig : MonoBehaviour
     {
         public float WheelRadius { get; private set; } = 0.33f;
+        public bool HasFactoryWing => _factoryWing != null;
+        public bool IsFactoryWingVisible => _factoryWing != null && _factoryWing.activeSelf;
 
         private readonly List<Transform> _frontSteerPivots = new List<Transform>();
         private readonly List<Transform> _spinPivots = new List<Transform>();
         private readonly List<Material> _bodyPrimaryMats = new List<Material>();
+        private readonly List<Material> _hoodMats = new List<Material>();
+        private readonly List<Material> _wheelRimMats = new List<Material>();
+        private readonly List<Color> _origRimColors = new List<Color>();
         private readonly List<Material> _brakeGlowMats = new List<Material>();
         private readonly List<Material> _headlightGlowMats = new List<Material>();
         private readonly List<Light> _headSpots = new List<Light>();
 
+        private GameObject _modelRoot;
+        private GameObject _factoryWing;
+        private Color _currentPaint = Color.white;
+        private Texture2D _carbonTex;
         private ParticleSystem _afterfireParticles;
         private ParticleSystem _sparkParticles;
         private Transform _bodyTiltTarget;
@@ -28,15 +37,24 @@ namespace KanoAyuWGMT.Vehicle
             _frontSteerPivots.Clear();
             _spinPivots.Clear();
             _bodyPrimaryMats.Clear();
+            _hoodMats.Clear();
+            _wheelRimMats.Clear();
+            _origRimColors.Clear();
             _brakeGlowMats.Clear();
             _headlightGlowMats.Clear();
             _headSpots.Clear();
+
+            _modelRoot = modelRoot;
+            _factoryWing = null;
+            _currentPaint = paintColor;
 
             if (modelRoot == null)
             {
                 return;
             }
 
+            _carbonTex = Resources.Load<Texture2D>("Textures/UI_CarbonWeave");
+            FindFactoryWing(modelRoot);
             BindMaterials(modelRoot, paintColor);
             OrientModelForward(modelRoot);
             _bodyTiltTarget = modelRoot.transform;
@@ -46,6 +64,21 @@ namespace KanoAyuWGMT.Vehicle
             BuildWheelPivots(modelRoot);
             AttachHeadlightBeams();
             AttachParticles();
+        }
+
+        public void ApplyCustomization(CarGarageCard card, Color paintColor)
+        {
+            _currentPaint = paintColor;
+            SetPaintColor(paintColor);
+
+            if (card == null)
+            {
+                return;
+            }
+
+            ApplyHoodStyle((HoodCustomType)Mathf.Clamp(card.hoodType, 0, 2), paintColor);
+            ApplyWheelColor((WheelColorPreset)Mathf.Clamp(card.wheelColor, 0, 7));
+            CarDressUpBuilder.RebuildAttachments(transform, _modelRoot, card, paintColor, _factoryWing);
         }
 
         public void UpdateBodyRoll(float steerNorm, float accelNorm, float dt)
@@ -66,6 +99,8 @@ namespace KanoAyuWGMT.Vehicle
 
         public void SetPaintColor(Color color)
         {
+            _currentPaint = color;
+
             foreach (Material m in _bodyPrimaryMats)
             {
                 if (m != null)
@@ -160,6 +195,69 @@ namespace KanoAyuWGMT.Vehicle
             _sparkParticles.Emit(14);
         }
 
+        private void ApplyHoodStyle(HoodCustomType hoodType, Color bodyPaint)
+        {
+            bool useCarbon = hoodType != HoodCustomType.StockPaint;
+
+            foreach (Material m in _hoodMats)
+            {
+                if (m == null)
+                {
+                    continue;
+                }
+
+                if (useCarbon)
+                {
+                    Color cCol = new Color(0.18f, 0.20f, 0.24f, 1f);
+                    if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", cCol);
+                    m.color = cCol;
+                    if (_carbonTex != null && m.HasProperty("_BaseMap")) m.SetTexture("_BaseMap", _carbonTex);
+                    if (m.HasProperty("_Metallic")) m.SetFloat("_Metallic", 0.26f);
+                    if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", 0.62f);
+                }
+                else
+                {
+                    if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", bodyPaint);
+                    m.color = bodyPaint;
+                    if (m.HasProperty("_BaseMap")) m.SetTexture("_BaseMap", null);
+                    if (m.HasProperty("_Metallic")) m.SetFloat("_Metallic", 0.34f);
+                    if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", 0.84f);
+                }
+            }
+        }
+
+        private void ApplyWheelColor(WheelColorPreset preset)
+        {
+            Color target = WmmtProgressionSystem.GetWheelColor(preset);
+
+            for (int i = 0; i < _wheelRimMats.Count; i++)
+            {
+                Material m = _wheelRimMats[i];
+                if (m == null)
+                {
+                    continue;
+                }
+
+                Color c = preset == WheelColorPreset.Stock && i < _origRimColors.Count
+                    ? _origRimColors[i]
+                    : target;
+                if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", c);
+                m.color = c;
+            }
+        }
+
+        private void FindFactoryWing(GameObject modelRoot)
+        {
+            foreach (Transform t in modelRoot.GetComponentsInChildren<Transform>(true))
+            {
+                if (t.name == "FactoryWing")
+                {
+                    _factoryWing = t.gameObject;
+                    return;
+                }
+            }
+        }
+
         private void BindMaterials(GameObject modelRoot, Color paintColor)
         {
             Renderer[] renderers = modelRoot.GetComponentsInChildren<Renderer>(true);
@@ -178,12 +276,26 @@ namespace KanoAyuWGMT.Vehicle
 
                     string n = m.name;
 
-                    if (n.Contains("Mat_BodyPrimary") || n.Contains("_Primary"))
+                    if (n.Contains("Mat_HoodPrimary") || n.Contains("_Hood"))
+                    {
+                        if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", paintColor);
+                        m.color = paintColor;
+                        if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", 0.84f);
+                        _hoodMats.Add(m);
+                        _bodyPrimaryMats.Add(m);
+                    }
+                    else if (n.Contains("Mat_BodyPrimary") || n.Contains("_Primary"))
                     {
                         if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", paintColor);
                         m.color = paintColor;
                         if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", 0.84f);
                         _bodyPrimaryMats.Add(m);
+                    }
+                    else if (n.Contains("Mat_WheelRim") || n.Contains("_Rim"))
+                    {
+                        Color orig = m.HasProperty("_BaseColor") ? m.GetColor("_BaseColor") : m.color;
+                        _wheelRimMats.Add(m);
+                        _origRimColors.Add(orig);
                     }
                     else if (n.Contains("Mat_BrakelightGlow") || n.Contains("Mat_TaillightGlow") || n.Contains("Shared_Brakelight") || n.Contains("Shared_Taillight"))
                     {
@@ -211,7 +323,6 @@ namespace KanoAyuWGMT.Vehicle
 
         private void OrientModelForward(GameObject modelRoot)
         {
-            // Verify nose (+Z) using headlight vs taillight bounds average
             float headZ = 0f;
             int headN = 0;
             float tailZ = 0f;
@@ -256,7 +367,6 @@ namespace KanoAyuWGMT.Vehicle
 
         private void BuildWheelPivots(GameObject modelRoot)
         {
-            // Always construct clean Unity-aligned pivots at wheel bounds center so spinning stays pure local X!
             string[] suffixes = { "FL", "FR", "RL", "RR" };
             Transform[] children = modelRoot.GetComponentsInChildren<Transform>(true);
 
@@ -324,7 +434,6 @@ namespace KanoAyuWGMT.Vehicle
 
         private void AttachParticles()
         {
-            // Load pre-baked Resources material so URP particle shader is NEVER stripped in standalone builds!
             Material pTpl = Resources.Load<Material>("Materials/Template_Particle_Additive");
             Texture2D glowTex = Resources.Load<Texture2D>("Textures/Particle_SoftGlow");
             Texture2D sparkTex = Resources.Load<Texture2D>("Textures/Particle_Spark");

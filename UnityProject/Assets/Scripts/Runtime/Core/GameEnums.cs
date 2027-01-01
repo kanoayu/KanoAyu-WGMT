@@ -18,7 +18,8 @@ namespace KanoAyuWGMT.Core
         Options = 4,
         Racing = 5,
         Paused = 6,
-        Result = 7
+        Result = 7,
+        Customize = 8
     }
 
     public enum CourseId
@@ -174,5 +175,80 @@ namespace KanoAyuWGMT.Core
     {
         StandingHold = 0,
         RollingHighway = 1
+    }
+
+    public enum PlayStyleMode
+    {
+        Beginner = 0,
+        Pro = 1
+    }
+
+    public enum AeroKitType
+    {
+        Stock = 0,
+        StreetSpecA = 1,
+        WanganSpecB = 2,
+        TimeAttackGtC = 3
+    }
+
+    public enum WingCustomType
+    {
+        Stock = 0,
+        Wingless = 1,
+        CarbonDucktail = 2,
+        LowGtWing = 3,
+        SwanNeckGt = 4,
+        WanganTwinBlade = 5
+    }
+
+    public enum HoodCustomType
+    {
+        StockPaint = 0,
+        CarbonWeave = 1,
+        VentedCarbon = 2
+    }
+
+    public enum WheelColorPreset
+    {
+        Stock = 0,
+        RacingGold = 1,
+        WorksBronze = 2,
+        Gunmetal = 3,
+        PureWhite = 4,
+        MatteBlack = 5,
+        NeonCyan = 6,
+        SakuraPink = 7
+    }
+
+    public enum UnderglowType
+    {
+        Off = 0,
+        CyanBlue = 1,
+        NeonPurple = 2,
+        EmeraldGreen = 3,
+        CrimsonRed = 4,
+        AmberGold = 5,
+        SakuraPink = 6
+    }
+
+    public enum GaragePreviewAngle
+    {
+        FrontQuarter = 0,
+        RearQuarter = 1
+    }
+
+    public enum DressUpSlot
+    {
+        AeroKit = 0,
+        Wing = 1,
+        Hood = 2,
+        WheelColor = 3,
+        Underglow = 4
+    }
+
+    public enum TuneStatKind
+    {
+        Power = 0,
+        Handling = 1
     }
 }
